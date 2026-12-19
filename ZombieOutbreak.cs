@@ -29,7 +29,7 @@ namespace ZombieOutbreak
 {
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.1";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.2";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -105,7 +105,8 @@ namespace ZombieOutbreak
             d.AddSlider("摔倒后爬起来要多久（模拟帧）", 30f, 600f, 10f, s.FallFrames, v => { s.FallFrames = v; Settings.Save(); });
             d.AddCheckbox("人群看到丧尸会四散逃跑", s.Flee, b => { s.Flee = b; Settings.Save(); });
             d.AddSlider("同时逃跑人数上限", 50f, 3000f, 50f, s.FleeMax, v => { s.FleeMax = v; Settings.Save(); });
-            d.AddSlider("尸体倒地停留（秒，默认 60）", 0f, 300f, 5f, s.CorpseSeconds, v => { s.CorpseSeconds = v; Settings.Save(); });
+            d.AddCheckbox("街上的尸体交给旁边的楼，由灵车按普通死者收走（关 = 算死在他家里）", s.CorpseToBuilding, b => { s.CorpseToBuilding = b; Settings.Save(); });
+            d.AddSlider("尸体在街上躺多久（秒，默认 15）", 0f, 300f, 5f, s.CorpseSeconds, v => { s.CorpseSeconds = v; Settings.Save(); });
             d.AddCheckbox("（关掉逃跑时）附近的人原地惊慌", s.Panic, b => { s.Panic = b; Settings.Save(); });
             d.AddCheckbox("潜伏期的人在信息面板里显示「已感染」", s.ShowInfected, b => { s.ShowInfected = b; Settings.Save(); });
             d.AddButton("面板位置复位（拖丢了时用）", () => { s.PanelX = 80f; s.PanelY = 120f; s.PanelCollapsed = false; Settings.Save(); ZPanel.ResetPos(); });
@@ -134,7 +135,8 @@ namespace ZombieOutbreak
         public bool FleeScream = false;
         public float LabelMax = 40f, LabelDistance = 700f;
         public float BreachPct = 4f, AttentionFrames = 900f, HordePct = 45f, HordeRadius = 80f;
-        public float FleeMax = 500f, CorpseSeconds = 60f;
+        public float FleeMax = 500f, CorpseSeconds = 15f;
+        public bool CorpseToBuilding = true;
         public float ZombieSpeed = 0.6f, GrabRadius = 3.5f, GrabPct = 35f, GrabKillPct = 25f, GrabTurnPct = 25f, WoundFrames = 7200f, TreatFrames = 900f;
         public float ZombieLifeFrames = 40000f, SpawnCount = 5f, MaxCount = 3000f, AutoOutbreakPct = 0f, LockdownPct = 30f;
         public bool Tint = true, Rings = true, Panic = true, ShowInfected = false;
@@ -146,13 +148,13 @@ namespace ZombieOutbreak
             catch (Exception e) { Debug.LogWarning("[Zombie] 读设置失败，用默认值: " + e.Message); I = new Settings(); }
             Migrate();
         }
-        const int CurrentVersion = 7;
+        const int CurrentVersion = 8;
         // 改了默认值时在这里登记「旧默认 → 新默认」：用户没动过（还等于旧默认）的才换，动过的保留
         static void Migrate()
         {
             var s = I; if (s.SettingsVersion >= CurrentVersion) return;
             void M(ref float f, float oldDef, float newDef, string name) { if (Mathf.Approximately(f, oldDef)) { f = newDef; Debug.Log($"[Zombie] 设置迁移：{name} {oldDef} → {newDef}"); } }
-            M(ref s.CorpseSeconds, 10f, 60f, "尸体停留");
+            M(ref s.CorpseSeconds, 10f, 15f, "尸体停留"); M(ref s.CorpseSeconds, 60f, 15f, "尸体停留");
             M(ref s.ShootDist, 12f, 18f, "警员射程");
             M(ref s.FallPct, 4f, 1.5f, "摔倒几率");
             M(ref s.EngageMaxFrames, 1500f, 3600f, "最长交火");
@@ -242,6 +244,7 @@ namespace ZombieOutbreak
         static readonly Dictionary<ushort, uint> fleeStart = new Dictionary<ushort, uint>();
         static readonly Dictionary<ushort, uint> corpseUntil = new Dictionary<ushort, uint>();
         internal static readonly uint[] FallUntil = new uint[65536];
+        internal static readonly Quaternion[] LieRot = new Quaternion[65536];
         static readonly uint[] FallAt = new uint[65536];   // 这次逃跑会在哪一帧摔倒（0 = 不摔）
         public static int Falls;
         public static int Fled, Corpses;
@@ -1040,7 +1043,11 @@ namespace ZombieOutbreak
                 // 尸体：原地倒下（借坐下动作）、暗红色，停留一会儿再真正移除
                 var insts = Singleton<CitizenManager>.instance.m_instances.m_buffer;
                 InstState[inst] = 4; InstCitizen[inst] = k;
-                insts[inst].m_flags = (insts[inst].m_flags | CitizenInstance.Flags.SittingDown | CitizenInstance.Flags.CustomColor) & ~CitizenInstance.Flags.Panicking;
+                // 平躺：原版没有躺下的动作，渲染用的是实体朝向（RenderInstance → Matrix4x4.SetTRS，已核），绕横轴转 90°
+                Vector3 fw = insts[inst].GetLastFrameData().m_rotation * Vector3.forward; fw.y = 0; if (fw.sqrMagnitude < 0.01f) fw = Vector3.forward;
+                LieRot[inst] = Quaternion.LookRotation(fw.normalized) * Quaternion.Euler(-90f, 0f, 0f);
+                ZTrace.E("corpse", $"\"inst\":{inst},\"cit\":{k},\"pos\":{ZTrace.P(pos)},\"was_zombie\":{(Recs.ContainsKey(k) && Recs[k].Stage == Zombie ? "true" : "false")}");
+                insts[inst].m_flags = (insts[inst].m_flags | CitizenInstance.Flags.CustomColor) & ~(CitizenInstance.Flags.Panicking | CitizenInstance.Flags.SittingDown);
                 insts[inst].m_color = CorpseColor;
                 corpseUntil[inst] = frame + (uint)(Settings.I.CorpseSeconds * 60f);
                 Corpses++;
@@ -1054,7 +1061,26 @@ namespace ZombieOutbreak
             var cm = Singleton<CitizenManager>.instance; var cits = cm.m_citizens.m_buffer;
             InstState[inst] = 0;
             ushort home = cits[k].m_homeBuilding;
+            Vector3 cpos = Singleton<CitizenManager>.instance.m_instances.m_buffer[inst].GetLastFramePosition();
             cm.ReleaseCitizenInstance(inst);
+            if (Settings.I.CorpseToBuilding)
+            {
+                // 按普通死者处理：记成死在旁边那栋楼里 → 原版派灵车来这栋楼收
+                ushort nb = NearestBuilding(cpos, 80f);
+                var bsb = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+                if (nb != 0 && (bsb[nb].m_flags & (Building.Flags.Abandoned | Building.Flags.Collapsed)) == 0)
+                {
+                    cits[k].SetVisitplace(k, nb, 0u);
+                    if (cits[k].m_visitBuilding == nb)
+                    {
+                        cits[k].CurrentLocation = Citizen.Location.Visit; cits[k].Sick = false; cits[k].Dead = true;
+                        var bid = InstanceID.Empty; bid.Building = nb;
+                        Log($"尸体已移到「{BName(nb)}」，等灵车来收", bsb[nb].m_position, EvGray, bid);
+                        ZTrace.E("corpse_to_building", $"\"cit\":{k},\"bld\":{nb}");
+                        return;
+                    }
+                }
+            }
             if (home != 0)
             {
                 cits[k].SetVisitplace(k, 0, 0u);
@@ -1480,7 +1506,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.1\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.2\"");
             ZPanel.Create();
             try
             {
@@ -1660,7 +1686,14 @@ namespace ZombieOutbreak
                 uint now = Singleton<SimulationManager>.instance.m_currentFrameIndex;
                 uint dt = Z.LastMove[instanceID] == 0 ? 1 : Math.Min(now - Z.LastMove[instanceID], 16u);
                 Z.LastMove[instanceID] = now;
-                if (st == 2 || st == 4) { frameData.m_velocity = Vector3.zero; return false; }   // 被抓住 / 尸体：原地不动
+                if (st == 4)
+                {
+                    frameData.m_velocity = Vector3.zero;
+                    frameData.m_rotation = Z.LieRot[instanceID];
+                    Vector3 lp = frameData.m_position; lp.y = Singleton<TerrainManager>.instance.SampleDetailHeight(lp) + 0.15f; frameData.m_position = lp;
+                    return false;   // 尸体：平躺不动
+                }
+                if (st == 2) { frameData.m_velocity = Vector3.zero; return false; }   // 被抓住：原地不动
                 if (st == 5) { Z.MoveWalker(instanceID, ref frameData, Settings.I.OfficerSpeed, dt); return false; }
                 if (st == 3 && now < Z.FallUntil[instanceID]) { frameData.m_velocity = Vector3.zero; return false; }   // 摔在地上
                 if (st == 3)
