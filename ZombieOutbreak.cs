@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.7";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.8";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -246,14 +246,15 @@ namespace ZombieOutbreak
         public static void E(string evt, string fields = "")
         {
             if (w == null || !Settings.I.Trace) return;
-            uint f; string gt;
-            try { var sm = Singleton<SimulationManager>.instance; f = sm.m_currentFrameIndex; gt = sm.m_currentGameTime.ToString("HH:mm:ss"); } catch { f = 0; gt = ""; }
+            uint f; string gt, dt; bool night;
+            // gt = 日历时间（游戏里的日期时钟，走得很慢）；dt = 昼夜时钟（天色、市民作息看的是这个），两者在 CS1 里是分开的
+            try { var sm = Singleton<SimulationManager>.instance; f = sm.m_currentFrameIndex; gt = sm.m_currentGameTime.ToString("HH:mm:ss"); float h = sm.m_currentDayTimeHour; dt = ((int)h).ToString("00") + ":" + ((int)((h % 1f) * 60)).ToString("00"); night = sm.m_isNightTime; } catch { f = 0; gt = ""; dt = ""; night = false; }
             lock (L)
             {
                 try
                 {
                     if (w == null) return;
-                    w.WriteLine("{\"f\":" + f + ",\"gt\":\"" + gt + "\",\"e\":\"" + evt + "\"" + (fields.Length > 0 ? "," + fields : "") + "}");
+                    w.WriteLine("{\"f\":" + f + ",\"gt\":\"" + gt + "\",\"dt\":\"" + dt + "\",\"night\":" + (night ? "true" : "false") + ",\"e\":\"" + evt + "\"" + (fields.Length > 0 ? "," + fields : "") + "}");
                     if (f - lastFlush > 120 || f < lastFlush) { w.Flush(); lastFlush = f; }
                 }
                 catch { }
@@ -1604,7 +1605,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.7\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.8\"");
             ZPanel.Create();
             try
             {
