@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.6";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.7";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -1604,7 +1604,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.6\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.7\"");
             ZPanel.Create();
             try
             {
@@ -2098,8 +2098,34 @@ namespace ZombieOutbreak
             if (!col) foreach (var b in feed) b.isVisible = false;   // 播报按钮由 Update 按需显示
         }
 
+        readonly uint[] profCit = new uint[16];
+
+        // 警员此刻在哪（给档案行显示）
+        static string WhereIs(uint c)
+        {
+            var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer;
+            if ((cits[c].m_flags & Citizen.Flags.Created) == 0) return "已不在城市";
+            if (cits[c].Dead) return "遗体待收";
+            if (cits[c].m_instance != 0) return Z.InstState[cits[c].m_instance] == 5 ? "在街上执勤" : "在路上";
+            switch (cits[c].CurrentLocation) { case Citizen.Location.Work: return "在警局"; case Citizen.Location.Home: return "在家"; default: return "在外面"; }
+        }
+
+        // 0.7.7：按市民定位——在街上就跟着人；否则跳到他此刻所在的楼；都没有就跳警局或家（不再用事件的旧坐标）
+        void JumpCop(uint c)
+        {
+            var cam = ToolsModifierControl.cameraController; if (cam == null || c == 0) return;
+            var cm = Singleton<CitizenManager>.instance; var cits = cm.m_citizens.m_buffer;
+            if ((cits[c].m_flags & Citizen.Flags.Created) == 0) { Debug.Log("[Zombie] 档案定位：这名警员已不在城市"); return; }
+            ushort i = cits[c].m_instance;
+            if (i != 0 && (cm.m_instances.m_buffer[i].m_flags & CitizenInstance.Flags.Created) != 0)
+            { var id = InstanceID.Empty; id.Citizen = c; cam.SetTarget(id, cm.m_instances.m_buffer[i].GetLastFramePosition(), true); return; }
+            ushort b = cits[c].GetBuildingByLocation(); if (b == 0) b = cits[c].m_workBuilding; if (b == 0) b = cits[c].m_homeBuilding;
+            if (b != 0) { var id = InstanceID.Empty; id.Building = b; cam.SetTarget(id, Singleton<BuildingManager>.instance.m_buildings.m_buffer[b].m_position, true); }
+        }
+
         void Jump(int idx)
         {
+            if (showProf) { if (idx < profCit.Length) JumpCop(profCit[idx]); return; }
             var cam = ToolsModifierControl.cameraController; if (cam == null || idx >= feedPos.Count) return;
             // 0.5.3 用空对象调 SetTarget，游戏不理 → 跳不过去。现在：有对象就跟对象，没有就直接改镜头目标位置
             if (!feedId[idx].IsEmpty) { cam.SetTarget(feedId[idx], feedPos[idx], true); return; }
@@ -2174,7 +2200,8 @@ namespace ZombieOutbreak
                     var c = cops[i]; int lv = Z.LevelOf(c);
                     feed[i].text = $"{c.Name}　{Z.LvName[lv]}　击毙 {c.Kills}　命中 {(c.Shots > 0 ? c.Hits * 100 / c.Shots : 0)}%　救人 {c.Saves}{(c.Dead ? "　【殉职】" : "")}";
                     feed[i].textColor = c.Dead ? new Color(0.7f, 0.7f, 0.7f) : lv == 3 ? new Color(1f, 0.85f, 0.3f) : lv == 2 ? new Color(0.6f, 0.9f, 1f) : Color.white;
-                    feedPos[i] = Vector3.zero; feedId[i] = InstanceID.Empty;
+                    feedPos[i] = Vector3.zero; feedId[i] = InstanceID.Empty; profCit[i] = c.Cit;
+                    feed[i].text += "　" + WhereIs(c.Cit) + "（点击定位）";
                 }
                 return;
             }
