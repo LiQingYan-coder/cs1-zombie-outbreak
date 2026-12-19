@@ -29,7 +29,7 @@ namespace ZombieOutbreak
 {
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.2";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.3";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -62,16 +62,23 @@ namespace ZombieOutbreak
             g.AddSlider("同一片区域最多几辆警车停车交火（其余照常行驶）", 1f, 8f, 1f, s.CarsPerScene, v => { s.CarsPerScene = v; Settings.Save(); });
             g.AddSlider("「同一片区域」的半径（米）", 30f, 300f, 10f, s.SceneRadius, v => { s.SceneRadius = v; Settings.Save(); });
             g.AddSlider("报警合并：这个距离内已经报过警就不再报（米）", 0f, 500f, 10f, s.ReportMerge, v => { s.ReportMerge = v; Settings.Save(); });
+            g.AddSlider("新手（手枪）命中率 %", 5f, 100f, 5f, s.HitLv1, v => { s.HitLv1 = v; Settings.Save(); });
+            g.AddSlider("熟练（手枪）命中率 %", 5f, 100f, 5f, s.HitLv2, v => { s.HitLv2 = v; Settings.Save(); });
+            g.AddSlider("精英（步枪）命中率 %", 5f, 100f, 5f, s.HitLv3, v => { s.HitLv3 = v; Settings.Save(); });
+            g.AddSlider("击毙几只升为「熟练」", 1f, 100f, 1f, s.KillsLv2, v => { s.KillsLv2 = v; Settings.Save(); });
+            g.AddSlider("击毙几只升为「精英」并换步枪", 2f, 200f, 1f, s.KillsLv3, v => { s.KillsLv3 = v; Settings.Save(); });
+            g.AddSlider("步枪射程（米；手枪射程见上面「警员开枪的射程」）", 10f, 80f, 1f, s.RifleRange, v => { s.RifleRange = v; Settings.Save(); });
+            g.AddSlider("警员之间开枪的随机错开（模拟帧）", 0f, 60f, 2f, s.ShotJitter, v => { s.ShotJitter = v; Settings.Save(); });
             g.AddSlider("警员下车后的搜索范围（米，以警车为中心）", 40f, 400f, 10f, s.SearchRadius, v => { s.SearchRadius = v; Settings.Save(); });
             g.AddSlider("警员离警车最远多少米就回来（米）", 60f, 500f, 10f, s.LeashRadius, v => { s.LeashRadius = v; Settings.Save(); });
             g.AddSlider("丢失目标后继续搜索多久才收队（模拟帧，60≈1秒）", 120f, 3600f, 60f, s.SearchFrames, v => { s.SearchFrames = v; Settings.Save(); });
             g.AddSlider("收队离开后多久内不再为远处丧尸停车（模拟帧）", 0f, 6000f, 100f, s.LeaveCooldown, v => { s.LeaveCooldown = v; Settings.Save(); });
             g.AddSlider("每辆警车下车的警员人数", 1f, 4f, 1f, s.OfficersPerCar, v => { s.OfficersPerCar = v; Settings.Save(); });
-            g.AddSlider("警员在车后开枪的射程（米）", 5f, 40f, 1f, s.ShootDist, v => { s.ShootDist = v; Settings.Save(); });
+            g.AddSlider("警员开枪的射程（米，手枪）", 5f, 40f, 1f, s.ShootDist, v => { s.ShootDist = v; Settings.Save(); });
             g.AddSlider("警员步行速度（丧尸默认 0.6）", 0.4f, 1.6f, 0.05f, s.OfficerSpeed, v => { s.OfficerSpeed = v; Settings.Save(); });
             g.AddSlider("警察局楼顶开枪射程（米）", 0f, 150f, 5f, s.StationRange, v => { s.StationRange = v; Settings.Save(); });
             g.AddCheckbox("抓伤者躲进楼后自动呼叫救护车（不让他自己走去医院）", s.CallAmbulance, b => { s.CallAmbulance = b; Settings.Save(); });
-            g.AddSlider("警察命中率 %", 5f, 100f, 5f, s.PoliceHitPct, v => { s.PoliceHitPct = v; Settings.Save(); });
+            g.AddSlider("警察局楼顶开枪命中率 %", 5f, 100f, 5f, s.PoliceHitPct, v => { s.PoliceHitPct = v; Settings.Save(); });
             g.AddSlider("警车发现丧尸并停车的距离（米）", 10f, 150f, 5f, s.PoliceRange, v => { s.PoliceRange = v; Settings.Save(); });
             g.AddSlider("躲在楼里的丧尸：附近有警局时被清除的几率 %（每次检查）", 0f, 100f, 1f, s.PoliceKillPct, v => { s.PoliceKillPct = v; Settings.Save(); });
             g.AddSlider("躲在楼里的丧尸：警局作用半径（米）", 100f, 1500f, 50f, s.PoliceRadius, v => { s.PoliceRadius = v; Settings.Save(); });
@@ -123,6 +130,7 @@ namespace ZombieOutbreak
         public bool CallAmbulance = true;
         public float ShootDist = 18f, OfficerSpeed = 0.9f, StationRange = 40f, OfficersPerCar = 2f, BubbleSeconds = 2.5f, BubbleMax = 30f;
         public bool Bubbles = true, CivBubbles = true, LabelOfficers = false;
+        public float HitLv1 = 30f, HitLv2 = 50f, HitLv3 = 75f, KillsLv2 = 10f, KillsLv3 = 25f, RifleRange = 35f, ShotJitter = 20f;
         public float SearchRadius = 120f, LeashRadius = 160f, SearchFrames = 600f, LeaveCooldown = 1200f;
         public bool Trace = true;
         public int SettingsVersion = 0;
@@ -278,6 +286,15 @@ namespace ZombieOutbreak
         static readonly uint[] OffLastMoveCheck = new uint[65536];
         internal static readonly bool[] GrabWasOfficer = new bool[65536];
         public static int Rescued, Dismounts;
+        public class Cop { public uint Cit; public string Name = ""; public int Kills, Shots, Hits, Saves; public bool Dead; }
+        internal static readonly Dictionary<uint, Cop> Cops = new Dictionary<uint, Cop>();
+        static uint curShooter;
+        internal static readonly string[] LvName = { "", "新手·手枪", "熟练·手枪", "精英·步枪" };
+        internal static Cop CopOf(uint k) { Cop c; lock (Cops) { if (!Cops.TryGetValue(k, out c)) { c = new Cop { Cit = k, Name = CName(k) }; Cops[k] = c; } } return c; }
+        internal static int LevelOf(Cop c) => c.Kills >= (int)Settings.I.KillsLv3 ? 3 : c.Kills >= (int)Settings.I.KillsLv2 ? 2 : 1;
+        static float HitOf(int lv) => lv == 3 ? Settings.I.HitLv3 : lv == 2 ? Settings.I.HitLv2 : Settings.I.HitLv1;
+        static float RangeOf(int lv) => lv == 3 ? Settings.I.RifleRange : Settings.I.ShootDist;
+        internal static Cop[] CopTop() { lock (Cops) { var l = new List<Cop>(Cops.Values); l.Sort((a, b) => b.Kills != a.Kills ? b.Kills - a.Kills : b.Hits - a.Hits); return l.ToArray(); } }
         static readonly string[] ModeName = { "?", "接近", "射击", "搜索", "回车" };
         static readonly int[] offAmmo = new int[65536]; static readonly uint[] offCd = new uint[65536];
         internal static Vector3 FaceOf(ushort v) { Vector3 d; return carFace.TryGetValue(v, out d) ? d : Vector3.zero; }
@@ -638,9 +655,10 @@ namespace ZombieOutbreak
         }
 
         // 开一枪：画弹道，按命中率返回是否打中
-        static bool Fire(Vector3 from, Vector3 to, uint frame)
+        static bool Fire(Vector3 from, Vector3 to, uint frame) => Fire(from, to, frame, Settings.I.PoliceHitPct);
+        static bool Fire(Vector3 from, Vector3 to, uint frame, float hitPct)
         {
-            bool hit = Roll(Settings.I.PoliceHitPct);
+            bool hit = Roll(hitPct);
             lock (ShotList) ShotList.Add(new Shot { A = from, B = to + Vector3.up * 1f, F = frame, Hit = hit });
             Sound(1, from);
             Shots++;
@@ -726,6 +744,8 @@ namespace ZombieOutbreak
                 {
                     ushort o = crew[n];
                     if (InstState[o] != 5) continue;   // 正被丧尸抓着
+                    var cop = CopOf(InstCitizen[o]); int lv = LevelOf(cop);
+                    float osd = RangeOf(lv), osd2 = osd * osd;
                     insts[o].m_flags &= ~(CitizenInstance.Flags.WaitingPath | CitizenInstance.Flags.Panicking);
                     Vector3 op = insts[o].GetLastFramePosition();
                     byte prevMode = OffMode[o];
@@ -742,19 +762,38 @@ namespace ZombieOutbreak
                         Vector3 zp = insts[t].GetLastFramePosition();
                         lastSeen[v] = zp; lastSeenAt[v] = frame; ls = zp; lsa = frame; hasSeen = true;
                         float d2 = (zp - op).sqrMagnitude;
-                        if (d2 > sd2 * 0.64f) { Vector3 dir = (op - zp); dir.y = 0; ChaseDest[o] = zp + (dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward) * sd * 0.7f; OffMode[o] = 1; }   // 追上去（警员比丧尸快）
+                        if (d2 > osd2 * 0.64f) { Vector3 dir = (op - zp); dir.y = 0; ChaseDest[o] = zp + (dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward) * osd * 0.7f; OffMode[o] = 1; }   // 追上去（警员比丧尸快）
                         else { ChaseDest[o] = op; OffMode[o] = 2; }
                         // 射程内就开枪：边走边打，不等丧尸咬完
-                        if (d2 <= sd2 && frame >= offCd[o])
+                        if (d2 <= osd2 && frame >= offCd[o])
                         {
-                            offCd[o] = frame + (uint)S.ShotFrames + rnd.UInt32(12u);
+                            // 每人节奏不同：步枪慢一点，再加随机错开，两个人不会同一帧开枪
+                            float iv = S.ShotFrames * (lv == 3 ? 1.3f : 1f);
+                            offCd[o] = frame + (uint)Mathf.Max(8f, iv - S.ShotJitter * 0.4f + rnd.Int32((uint)Mathf.Max(1f, S.ShotJitter + 1f)));
                             offAmmo[o]--;
-                            bool hit = Fire(op + Vector3.up * 1.4f, zp, frame);
-                            ZTrace.E("shot", $"\"car\":{v},\"off\":{o},\"z\":{t},\"dist\":{ZTrace.N(Mathf.Sqrt(d2))},\"hit\":{(hit ? "true" : "false")},\"grabbing\":{(grabbing.Contains(t) ? "true" : "false")},\"ammo\":{offAmmo[o]}");
+                            cop.Shots++;
+                            float hp = HitOf(lv) * Mathf.Lerp(1f, 0.6f, Mathf.Clamp01(Mathf.Sqrt(d2) / osd));   // 越远越难打中
+                            bool hit = Fire(op + Vector3.up * 1.4f, zp, frame, hp);
+                            if (hit) cop.Hits++;
+                            ZTrace.E("shot", $"\"car\":{v},\"off\":{o},\"lv\":{lv},\"p\":{ZTrace.N(hp)},\"z\":{t},\"dist\":{ZTrace.N(Mathf.Sqrt(d2))},\"hit\":{(hit ? "true" : "false")},\"grabbing\":{(grabbing.Contains(t) ? "true" : "false")},\"ammo\":{offAmmo[o]}");
                             if (hit)
                             {
                                 uint k = insts[t].m_citizen;
-                                if (k != 0 && Recs.ContainsKey(k)) { Log($"警员{CName(InstCitizen[o])}击毙一只丧尸", zp, EvBlue); KillOnStreet(k, t, zp, frame); Recs.Remove(k); Killed++; Say(o, Pick(CopKill), 0); OffTgt[o] = 0; }
+                                if (k != 0 && Recs.ContainsKey(k))
+                                {
+                                    curShooter = InstCitizen[o];
+                                    Log($"警员{cop.Name}击毙一只丧尸（第 {cop.Kills + 1} 只）", zp, EvBlue); KillOnStreet(k, t, zp, frame); Recs.Remove(k); Killed++; OffTgt[o] = 0;
+                                    curShooter = 0;
+                                    cop.Kills++;
+                                    int nl = LevelOf(cop);
+                                    if (nl != lv)
+                                    {
+                                        Log(nl == 3 ? $"警员{cop.Name}击毙 {cop.Kills} 只，升为精英，换装步枪" : $"警员{cop.Name}击毙 {cop.Kills} 只，升为熟练，枪法变准", op, EvGreen);
+                                        Say(o, nl == 3 ? "换步枪了！" : "手感来了！", 0);
+                                        ZTrace.E("officer_levelup", $"\"off\":{o},\"cit\":{cop.Cit},\"kills\":{cop.Kills},\"level\":{nl}");
+                                    }
+                                    else Say(o, Pick(CopKill), 0);
+                                }
                             }
                             else if (rnd.Int32(4u) == 0) Say(o, Pick(CopShout), 0);
                         }
@@ -840,7 +879,12 @@ namespace ZombieOutbreak
         static bool CrewAlive(ushort o, CitizenInstance[] insts, ushort car)
         {
             bool ok = (insts[o].m_flags & CitizenInstance.Flags.Created) != 0 && insts[o].m_citizen == InstCitizen[o] && (InstState[o] == 5 || InstState[o] == 2);
-            if (!ok) ZTrace.E("officer_lost", $"\"car\":{car},\"off\":{o},\"state\":{InstState[o]}");
+            if (!ok)
+            {
+                ZTrace.E("officer_lost", $"\"car\":{car},\"off\":{o},\"state\":{InstState[o]}");
+                uint kc = InstCitizen[o]; var cz = Singleton<CitizenManager>.instance.m_citizens.m_buffer;
+                if (kc != 0 && (cz[kc].Dead || Recs.ContainsKey(kc))) CopOf(kc).Dead = true;
+            }
             if (!ok)
             {
                 uint k = InstCitizen[o]; var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer;
@@ -902,7 +946,8 @@ namespace ZombieOutbreak
                 // 而且 Spawn 早于写位置，人被登记在地图中心那一格的渲染网格里 → 看不见。现在先写位置，再 Spawn（内部 AddToGrid）。
                 try { insts[o].Spawn(o); } catch (Exception e) { Debug.LogWarning("[Zombie] 警员 Spawn 失败: " + e.Message); }
                 InstState[o] = 5; InstCitizen[o] = k; ChaseDest[o] = p; Post[o] = p; LastMove[o] = 0;
-                offAmmo[o] = (int)Settings.I.PoliceAmmo; offCd[o] = frame + (uint)Settings.I.AimFrames;
+                offAmmo[o] = (int)Settings.I.PoliceAmmo; offCd[o] = frame + (uint)Settings.I.AimFrames + (uint)(n * 14) + rnd.UInt32((uint)Mathf.Max(1f, Settings.I.ShotJitter + 1f));
+                CopOf(k);
                 OffMode[o] = 0; OffTgt[o] = 0; OffLastMoveCheck[o] = 0;
                 crew.Add(o); OfficersOut++;
                 Say(o, n == 0 ? "下车！搜索前进！" : "收到！", 0);
@@ -1026,6 +1071,7 @@ namespace ZombieOutbreak
                 insts[prey].m_flags &= ~(CitizenInstance.Flags.SittingDown);
                 if ((insts[prey].m_flags & CitizenInstance.Flags.Created) == 0 || insts[prey].m_citizen != pk) { InstState[prey] = 0; continue; }
                 Rescued++;
+                if (curShooter != 0) CopOf(curShooter).Saves++;
                 Log($"丧尸被击毙，{CName(pk)} 得救了", zpos, EvGreen);
                 ZTrace.E("rescue", $"\"z\":{z},\"prey\":{prey},\"officer\":{(GrabWasOfficer[prey] ? "true" : "false")}");
                 if (GrabWasOfficer[prey]) { InstState[prey] = 5; Say(prey, "谢了兄弟！", 0); }
@@ -1465,7 +1511,7 @@ namespace ZombieOutbreak
 
         internal static void Clear()
         {
-            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; Lockdown = false; }
+            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; Lockdown = false; lock (Cops) Cops.Clear(); }
         }
 
         // 存档：版本 1
@@ -1474,10 +1520,15 @@ namespace ZombieOutbreak
             var ms = new MemoryStream(); var w = new BinaryWriter(ms);
             lock (Lock)
             {
-                w.Write((byte)2); w.Write(Lockdown);
+                w.Write((byte)3); w.Write(Lockdown);
                 w.Write(TotalInfected); w.Write(Cured); w.Write(Killed); w.Write(Decayed); w.Write(Turned);
                 w.Write(Recs.Count);
                 foreach (var kv in Recs) { w.Write(kv.Key); w.Write(kv.Value.Stage); w.Write(kv.Value.Until); w.Write(kv.Value.Wounded); }
+                lock (Cops)
+                {
+                    w.Write(Cops.Count);
+                    foreach (var c in Cops.Values) { w.Write(c.Cit); w.Write(c.Name ?? ""); w.Write(c.Kills); w.Write(c.Shots); w.Write(c.Hits); w.Write(c.Saves); w.Write(c.Dead); }
+                }
             }
             w.Flush(); return ms.ToArray();
         }
@@ -1487,13 +1538,18 @@ namespace ZombieOutbreak
             Clear();
             if (data == null || data.Length == 0) return;
             var r = new BinaryReader(new MemoryStream(data));
-            byte ver = r.ReadByte(); if (ver != 1 && ver != 2) return;
+            byte ver = r.ReadByte(); if (ver < 1 || ver > 3) return;
             lock (Lock)
             {
                 Lockdown = r.ReadBoolean();
                 TotalInfected = r.ReadInt32(); Cured = r.ReadInt32(); Killed = r.ReadInt32(); Decayed = r.ReadInt32(); Turned = r.ReadInt32();
                 int n = r.ReadInt32();
                 for (int i = 0; i < n; i++) { uint id = r.ReadUInt32(); byte st = r.ReadByte(); uint until = r.ReadUInt32(); bool wd = ver >= 2 && r.ReadBoolean(); Recs[id] = new Rec { Stage = st, Until = until, Wounded = wd }; }
+                if (ver >= 3)
+                {
+                    int nc = r.ReadInt32();
+                    lock (Cops) for (int i = 0; i < nc; i++) { var c = new Cop { Cit = r.ReadUInt32(), Name = r.ReadString(), Kills = r.ReadInt32(), Shots = r.ReadInt32(), Hits = r.ReadInt32(), Saves = r.ReadInt32(), Dead = r.ReadBoolean() }; Cops[c.Cit] = c; }
+                }
             }
             Debug.Log("[Zombie] 读档恢复：" + Summary());
         }
@@ -1506,7 +1562,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.2\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.3\"");
             ZPanel.Create();
             try
             {
@@ -1916,7 +1972,7 @@ namespace ZombieOutbreak
             legend = AddUIComponent<UILabel>(); legend.relativePosition = new Vector3(12, 198); legend.textScale = 0.7f;
             legend.autoSize = false; legend.wordWrap = true; legend.width = 316; legend.height = 96; legend.isInteractive = false;
             legend.text = "（按住面板空白处可拖动）图例：黑色小人+红圈=丧尸　橙圈=抓伤者\n红线+闪圈=正在被抓　黄线=警察开枪\n紫圈=被丧尸围攻的楼　白圈=死亡/破门\n蓝色小人+蓝圈=警员：警车停下后警员持枪下车搜索、追击，打死正在咬人的丧尸能救人；警员也会被抓咬\n抓伤者会就近进楼等救护车\n深红点=血迹　「犯罪率过高」=丧尸报警";
-            var ft = AddUIComponent<UILabel>(); ft.isInteractive = false; ft.text = "事件播报（点一条跳过去）"; ft.textScale = 0.8f; ft.relativePosition = new Vector3(12, 300); ft.isInteractive = false;
+            feedTitle = AddUIComponent<UILabel>(); var ft = feedTitle; ft.isInteractive = false; ft.text = "事件播报（点一条跳过去）"; ft.textScale = 0.8f; ft.relativePosition = new Vector3(12, 300); ft.isInteractive = false;
             for (int i = 0; i < 10; i++)
             {
                 var b = AddUIComponent<UIButton>();
@@ -1926,8 +1982,12 @@ namespace ZombieOutbreak
                 int idx = i; b.eventClick += (c, p) => Jump(idx);
                 feed.Add(b); feedPos.Add(Vector3.zero); feedId.Add(InstanceID.Empty);
             }
+            profBtn = AddButton("警员档案", 240, 296, () => showProf = !showProf, 88);
+            profBtn.height = 22;
             ApplyCollapse();
         }
+
+        UILabel feedTitle; UIButton profBtn; bool showProf;
 
         const float FullHeight = 600f, CollapsedHeight = 40f;
         UIDragHandle dragHandle;
@@ -2015,6 +2075,21 @@ namespace ZombieOutbreak
             if (lockBtn != null) lockBtn.text = Z.Lockdown ? "解封" : "封城";
             if (mini != null) mini.text = $"丧尸 {zom}　{phase}";
             if (Settings.I.PanelCollapsed) return;
+            if (profBtn != null) profBtn.text = showProf ? "事件播报" : "警员档案";
+            if (feedTitle != null) feedTitle.text = showProf ? "警员档案（按击毙数）" : "事件播报（点一条跳过去）";
+            if (showProf)
+            {
+                var cops = Z.CopTop();
+                for (int i = 0; i < feed.Count; i++)
+                {
+                    bool show = i < cops.Length; feed[i].isVisible = show; if (!show) continue;
+                    var c = cops[i]; int lv = Z.LevelOf(c);
+                    feed[i].text = $"{c.Name}　{Z.LvName[lv]}　击毙 {c.Kills}　命中 {(c.Shots > 0 ? c.Hits * 100 / c.Shots : 0)}%　救人 {c.Saves}{(c.Dead ? "　【殉职】" : "")}";
+                    feed[i].textColor = c.Dead ? new Color(0.7f, 0.7f, 0.7f) : lv == 3 ? new Color(1f, 0.85f, 0.3f) : lv == 2 ? new Color(0.6f, 0.9f, 1f) : Color.white;
+                    feedPos[i] = Vector3.zero; feedId[i] = InstanceID.Empty;
+                }
+                return;
+            }
             Z.Ev[] evs; lock (Z.Events) evs = Z.Events.ToArray();
             for (int i = 0; i < feed.Count; i++)
             {
