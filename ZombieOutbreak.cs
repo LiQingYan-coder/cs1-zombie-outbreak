@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.4";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.5";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -155,7 +155,7 @@ namespace ZombieOutbreak
             UIx.Slider(d, "尸体在街上躺多久（秒，默认 15）", 0f, 300f, 5f, s.CorpseSeconds, v => { s.CorpseSeconds = v; Settings.Save(); });
             UIx.Check(d, "（关掉逃跑时）附近的人原地惊慌", s.Panic, b => { s.Panic = b; Settings.Save(); });
             UIx.Check(d, "潜伏期的人在信息面板里显示「已感染」", s.ShowInfected, b => { s.ShowInfected = b; Settings.Save(); });
-            d.AddButton("面板位置复位（拖丢了时用）", () => { s.PanelX = 80f; s.PanelY = 120f; s.PanelCollapsed = false; Settings.Save(); ZPanel.ResetPos(); });
+            d.AddButton("面板位置和大小复位（拖丢了时用）", () => { s.PanelX = 80f; s.PanelY = 120f; s.PanelW = 340f; s.PanelH = 600f; s.PanelCollapsed = false; Settings.Save(); ZPanel.ResetPos(); });
             UIx.Check(d, "记录行为追踪日志（给开发排查用，写到 ZombieTrace 文件夹）", s.Trace, b => { s.Trace = b; Settings.Save(); });
             d.AddButton("把当前疫情写进日志", () => Debug.Log(Z.Summary()));
         }
@@ -176,7 +176,7 @@ namespace ZombieOutbreak
         public float CarsPerScene = 2f, SceneRadius = 80f, ReportMerge = 150f, FallPct = 1.5f, FallFrames = 150f;
         public bool PoliceDispatch = true, Flee = true;
         public bool ShowLabels = true, ShowFeed = true, Sound = true, LabelFlee = true, PanelCollapsed = false;
-        public float PanelX = 80f, PanelY = 120f;
+        public float PanelX = 80f, PanelY = 120f, PanelW = 340f, PanelH = 600f;
         public float Volume = 0.6f, SoundDistance = 400f, ScreamGap = 3f, SoundZoom = 0.5f;
         public bool SoundOnScreen = true;
         public bool FleeScream = false;
@@ -1601,7 +1601,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.4\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.5\"");
             ZPanel.Create();
             try
             {
@@ -1950,6 +1950,33 @@ namespace ZombieOutbreak
     }
 
     // ---------------- 面板 ----------------
+    // 面板右下角拖拉改大小（UI 单位 = 屏幕像素 × fixedHeight/Screen.height）
+    public class Sizer
+    {
+        bool on; Vector3 start; Vector2 startSize; readonly UIPanel p; readonly Vector2 min;
+        public Sizer(UIPanel panel, UIButton handle, Vector2 minSize)
+        {
+            p = panel; min = minSize;
+            handle.eventMouseDown += (c, e) => { on = true; start = Input.mousePosition; startSize = p.size; };
+        }
+        // 返回 true = 这一帧大小变了；松开鼠标时 done=true
+        public bool Update(out bool done)
+        {
+            done = false; if (!on) return false;
+            if (!Input.GetMouseButton(0)) { on = false; done = true; return false; }
+            var v = p.GetUIView(); float ratio = v != null ? v.fixedHeight / (float)Screen.height : 1f;
+            Vector3 d = Input.mousePosition - start;
+            var ns = new Vector2(Mathf.Max(min.x, startSize.x + d.x * ratio), Mathf.Max(min.y, startSize.y - d.y * ratio));
+            if (ns == p.size) return false;
+            p.size = ns; return true;
+        }
+        public static UIButton Handle(UIPanel p)
+        {
+            var b = p.AddUIComponent<UIButton>(); b.width = 18; b.height = 18; b.text = "◢"; b.textScale = 0.8f; b.tooltip = "拖动改变面板大小";
+            b.normalBgSprite = "ButtonMenu"; b.hoveredBgSprite = "ButtonMenuHovered"; return b;
+        }
+    }
+
     public class ZPanel : UIPanel
     {
         static ZPanel inst;
@@ -2023,7 +2050,22 @@ namespace ZombieOutbreak
             }
             profBtn = AddButton("警员档案", 240, 296, () => showProf = !showProf, 88);
             profBtn.height = 22;
+            sizer = Sizer.Handle(this); resize = new Sizer(this, sizer, new Vector2(340, 320)); fixedParts.Add(sizer);
+            size = new Vector2(Mathf.Max(340, Settings.I.PanelW), Mathf.Max(320, Settings.I.PanelH));
+            Layout();
             ApplyCollapse();
+        }
+
+        Sizer resize; UIButton sizer; int feedRows = 10;
+        void Layout()
+        {
+            dragHandle.width = width; dragHandle.height = height;
+            collapseBtn.relativePosition = new Vector3(width - 36, 6);
+            legend.width = width - 24;
+            profBtn.relativePosition = new Vector3(width - 100, 296);
+            feedRows = Mathf.Clamp((int)((height - 330) / 27), 0, feed.Count);
+            for (int i = 0; i < feed.Count; i++) feed[i].width = width - 24;
+            sizer.relativePosition = new Vector3(width - 20, height - 20);
         }
 
         UILabel feedTitle; UIButton profBtn; bool showProf;
@@ -2043,8 +2085,9 @@ namespace ZombieOutbreak
         {
             bool col = Settings.I.PanelCollapsed;
             foreach (var c in components) if (!fixedParts.Contains(c) && c != mini) c.isVisible = !col;
-            height = col ? CollapsedHeight : FullHeight;
+            height = col ? CollapsedHeight : Mathf.Max(320, Settings.I.PanelH);
             if (dragHandle != null) dragHandle.height = height;
+            if (sizer != null) { sizer.isVisible = !col; Layout(); }
             ClampOnScreen();
             collapseBtn.text = col ? "＋" : "－";
             if (mini == null) { mini = AddUIComponent<UILabel>(); mini.isInteractive = false; mini.textScale = 0.75f; mini.relativePosition = new Vector3(110, 13); fixedParts.Add(mini); }
@@ -2103,6 +2146,9 @@ namespace ZombieOutbreak
         public override void Update()
         {
             base.Update();
+            bool done;
+            if (resize != null && resize.Update(out done)) { Layout(); next = 0; }
+            if (resize != null) { resize.Update(out done); if (done) { Settings.I.PanelW = width; Settings.I.PanelH = height; Settings.Save(); } }
             try { PlaySounds(); } catch (Exception e) { if (tagErr++ < 3) Debug.LogWarning("[Zombie] 音效异常: " + e.Message); }
             try { UpdateTags(); } catch (Exception e) { if (tagErr++ < 3) Debug.LogWarning("[Zombie] 标签异常: " + e.Message); }
             if (Time.realtimeSinceStartup < next || label == null) return;
@@ -2121,7 +2167,7 @@ namespace ZombieOutbreak
                 var cops = Z.CopTop();
                 for (int i = 0; i < feed.Count; i++)
                 {
-                    bool show = i < cops.Length; feed[i].isVisible = show; if (!show) continue;
+                    bool show = i < cops.Length && i < feedRows; feed[i].isVisible = show; if (!show) continue;
                     var c = cops[i]; int lv = Z.LevelOf(c);
                     feed[i].text = $"{c.Name}　{Z.LvName[lv]}　击毙 {c.Kills}　命中 {(c.Shots > 0 ? c.Hits * 100 / c.Shots : 0)}%　救人 {c.Saves}{(c.Dead ? "　【殉职】" : "")}";
                     feed[i].textColor = c.Dead ? new Color(0.7f, 0.7f, 0.7f) : lv == 3 ? new Color(1f, 0.85f, 0.3f) : lv == 2 ? new Color(0.6f, 0.9f, 1f) : Color.white;
@@ -2133,7 +2179,7 @@ namespace ZombieOutbreak
             for (int i = 0; i < feed.Count; i++)
             {
                 int e = evs.Length - 1 - i;
-                bool show = Settings.I.ShowFeed && e >= 0;
+                bool show = Settings.I.ShowFeed && e >= 0 && i < feedRows;
                 feed[i].isVisible = show;
                 if (!show) continue;
                 feed[i].text = $"{evs[e].When}  {evs[e].Text}"; feed[i].textColor = evs[e].Col; feed[i].hoveredTextColor = Color.white;
