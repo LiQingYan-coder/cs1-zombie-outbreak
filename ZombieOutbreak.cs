@@ -29,7 +29,7 @@ namespace ZombieOutbreak
 {
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.0";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.1";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -92,7 +92,9 @@ namespace ZombieOutbreak
             d.AddCheckbox("逃跑的人也尖叫（默认关，人多时会很吵）", s.FleeScream, b => { s.FleeScream = b; Settings.Save(); });
             d.AddSlider("尖叫/惨叫最短间隔（秒）", 0.5f, 15f, 0.5f, s.ScreamGap, v => { s.ScreamGap = v; Settings.Save(); });
             d.AddSlider("音效音量", 0f, 1f, 0.05f, s.Volume, v => { s.Volume = v; Settings.Save(); });
-            d.AddSlider("多远以内的事件能听到（米，离镜头）", 50f, 2000f, 50f, s.SoundDistance, v => { s.SoundDistance = v; Settings.Save(); });
+            d.AddSlider("能听到的最远距离上限（米，从镜头看着的地面点算）", 50f, 2000f, 50f, s.SoundDistance, v => { s.SoundDistance = v; Settings.Save(); });
+            d.AddSlider("可听范围随镜头缩放（镜头拉近听的范围就小；倍数 × 镜头距离）", 0.1f, 2f, 0.05f, s.SoundZoom, v => { s.SoundZoom = v; Settings.Save(); });
+            d.AddCheckbox("只听屏幕里发生的事", s.SoundOnScreen, b => { s.SoundOnScreen = b; Settings.Save(); });
             d.AddCheckbox("面板里显示事件播报（点一条可跳过去看）", s.ShowFeed, b => { s.ShowFeed = b; Settings.Save(); });
             d.AddCheckbox("对话气泡（警员喊话、路人呼救、丧尸低吼）", s.Bubbles, b => { s.Bubbles = b; Settings.Save(); });
             d.AddCheckbox("路人也冒气泡（人多时会很密）", s.CivBubbles, b => { s.CivBubbles = b; Settings.Save(); });
@@ -127,7 +129,8 @@ namespace ZombieOutbreak
         public bool PoliceDispatch = true, Flee = true;
         public bool ShowLabels = true, ShowFeed = true, Sound = true, LabelFlee = true, PanelCollapsed = false;
         public float PanelX = 80f, PanelY = 120f;
-        public float Volume = 0.6f, SoundDistance = 400f, ScreamGap = 3f;
+        public float Volume = 0.6f, SoundDistance = 400f, ScreamGap = 3f, SoundZoom = 0.5f;
+        public bool SoundOnScreen = true;
         public bool FleeScream = false;
         public float LabelMax = 40f, LabelDistance = 700f;
         public float BreachPct = 4f, AttentionFrames = 900f, HordePct = 45f, HordeRadius = 80f;
@@ -1477,7 +1480,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.0\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.1\"");
             ZPanel.Create();
             try
             {
@@ -2014,21 +2017,33 @@ namespace ZombieOutbreak
                 Make("death", 0.9f, t => { float f = 520f - 250f * t; return 0.45f * Mathf.Sin(2 * Mathf.PI * f * t) * Mathf.Clamp01((0.9f - t) * 3f) * Mathf.Min(1f, t * 15f) + 0.15f * noise() * Mathf.Clamp01((0.9f - t) * 3f); }) };
         }
         readonly float[] nextByKind = new float[4];
+        AudioSource[] pool; int poolIdx;
         void PlaySounds()
         {
             Z.Snd[] q; lock (Z.Sounds) { q = Z.Sounds.ToArray(); Z.Sounds.Clear(); }
             if (q.Length == 0 || !Settings.I.Sound) return;
             if (src == null) InitAudio();
-            var cam = Camera.main; if (cam == null) return;
-            Vector3 cp = cam.transform.position; float maxD = Settings.I.SoundDistance;
+            if (pool == null) { pool = new AudioSource[6]; for (int i = 0; i < pool.Length; i++) { pool[i] = src.gameObject.AddComponent<AudioSource>(); pool[i].spatialBlend = 0f; pool[i].playOnAwake = false; } }
+            var cam = Camera.main; var cc = ToolsModifierControl.cameraController; if (cam == null) return;
+            // 0.7.1：距离从「镜头看着的地面点」算（不是半空中的镜头本身），可听半径跟着缩放走：拉近看一条街，就只听这条街
+            Vector3 focus = cc != null ? cc.m_currentPosition : cam.transform.position;
+            float zoom = cc != null ? cc.m_currentSize : 500f;
+            float radius = Mathf.Clamp(zoom * Settings.I.SoundZoom, 40f, Settings.I.SoundDistance);
             bool[] played = new bool[4];
             foreach (var e in q)
             {
                 if (played[e.Kind]) continue;   // 同一帧同类只响一次
-                float d = Vector3.Distance(cp, e.Pos); if (d > maxD) continue;
+                Vector3 dv = e.Pos - focus; dv.y = 0; float d = dv.magnitude;
+                if (d > radius) continue;
+                Vector3 sp = cam.WorldToScreenPoint(e.Pos);
+                bool onScreen = sp.z > 0 && sp.x >= 0 && sp.x <= Screen.width && sp.y >= 0 && sp.y <= Screen.height;
+                if (Settings.I.SoundOnScreen && !onScreen) continue;
                 if (Time.realtimeSinceStartup < nextByKind[e.Kind]) continue;
-                float vol = Settings.I.Volume * Mathf.Lerp(1f, 0.25f, d / maxD);
-                src.PlayOneShot(clips[e.Kind], vol); played[e.Kind] = true;
+                float k = 1f - d / radius; float vol = Settings.I.Volume * k * k;   // 平方衰减，到边上就听不见
+                if (vol < 0.02f) continue;
+                var a = pool[poolIdx++ % pool.Length];
+                a.panStereo = sp.z > 0 ? Mathf.Clamp((sp.x / Screen.width - 0.5f) * 1.6f, -0.8f, 0.8f) : 0f;   // 屏幕左边的声音从左声道出
+                a.PlayOneShot(clips[e.Kind], vol); played[e.Kind] = true;
                 nextByKind[e.Kind] = Time.realtimeSinceStartup + (e.Kind == 1 ? 0.2f : e.Kind == 2 ? 1f : Settings.I.ScreamGap);
             }
         }
