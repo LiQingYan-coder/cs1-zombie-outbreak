@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.8";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.9";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -961,7 +961,7 @@ namespace ZombieOutbreak
             {
                 if ((units[u].m_flags & CitizenUnit.Flags.Work) != 0)
                     foreach (var c in new[] { units[u].m_citizen0, units[u].m_citizen1, units[u].m_citizen2, units[u].m_citizen3, units[u].m_citizen4 })
-                        if (picks.Count < want && c != 0 && !cits[c].Dead && !Recs.ContainsKey(c) && cits[c].m_workBuilding == st && cits[c].m_instance == 0 && cits[c].m_vehicle == 0 && !picks.Contains(c)) picks.Add(c);
+                        if (picks.Count < want && c != 0 && !cits[c].Dead && !Recs.ContainsKey(c) && cits[c].m_workBuilding == st && cits[c].CurrentLocation == Citizen.Location.Work && cits[c].m_instance == 0 && cits[c].m_vehicle == 0 && !picks.Contains(c)) picks.Add(c);
                 u = units[u].m_nextUnit;
             }
             if (picks.Count == 0) return false;
@@ -1605,7 +1605,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.8\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.9\"");
             ZPanel.Create();
             try
             {
