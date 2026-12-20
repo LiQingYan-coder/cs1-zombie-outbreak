@@ -68,15 +68,17 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.12";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.13";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
         public void OnDisabled() { if (HarmonyHelper.IsHarmonyInstalled) Patches.Remove(); }
 
+        // 0.7.13：回调一律读写当前 Settings.I（原来捕获局部变量，Settings.I 被换掉后第一次点不生效）
+        static Settings s => Settings.I;
+
         public void OnSettingsUI(UIHelperBase helper)
         {
-            var s = Settings.I;
             var core = helper.AddGroup("丧尸爆发 · 核心选项（改完即时生效）");
             UIx.Slider(core, "一次爆发的零号病人数", 1f, 50f, 1f, s.SpawnCount, v => { s.SpawnCount = v; Settings.Save(); });
             UIx.Slider(core, "丧尸速度（真实步速下老人约 0.54，青壮年约 0.8）", 0.2f, 1.2f, 0.02f, s.ZombieSpeed, v => { s.ZombieSpeed = v; Settings.Save(); });
@@ -1653,7 +1655,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.12\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.13\"");
             ZPanel.Create();
             try
             {
