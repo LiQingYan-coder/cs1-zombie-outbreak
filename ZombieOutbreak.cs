@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.11";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.12";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -129,6 +129,7 @@ namespace ZombieOutbreak
             UIx.Slider(adv, "警员步行速度（丧尸默认 0.6）", 0.4f, 1.6f, 0.05f, s.OfficerSpeed, v => { s.OfficerSpeed = v; Settings.Save(); });
             UIx.Slider(adv, "警察局楼顶开枪射程（米）", 0f, 150f, 5f, s.StationRange, v => { s.StationRange = v; Settings.Save(); });
             UIx.Check(adv, "抓伤者躲进楼后自动呼叫救护车（不让他自己走去医院）", s.CallAmbulance, b => { s.CallAmbulance = b; Settings.Save(); });
+            UIx.Check(adv, "上班路上被吓跑的人，跑完接着去上班（关掉 = 就近躲进别的楼，下次出门要等约 1.5 游戏小时）", s.ResumeCommute, b => { s.ResumeCommute = b; Settings.Save(); });
             UIx.Slider(adv, "警察局楼顶开枪命中率 %", 5f, 100f, 5f, s.PoliceHitPct, v => { s.PoliceHitPct = v; Settings.Save(); });
             UIx.Slider(adv, "警车发现丧尸并停车的距离（米）", 10f, 150f, 5f, s.PoliceRange, v => { s.PoliceRange = v; Settings.Save(); });
             UIx.Slider(adv, "躲在楼里的丧尸：附近有警局时被清除的几率 %（每次检查）", 0f, 100f, 1f, s.PoliceKillPct, v => { s.PoliceKillPct = v; Settings.Save(); });
@@ -169,6 +170,7 @@ namespace ZombieOutbreak
         public float KillPct = 40f, HuntRadius = 80f;
         public float PoliceAmmo = 20f, PoliceHitPct = 70f, PoliceRange = 50f, RingSize = 4f, AimFrames = 90f, ShotFrames = 40f, EngageMaxFrames = 3600f;
         public bool CallAmbulance = true;
+        public bool ResumeCommute = true;   // 0.7.12
         public float ShootDist = 18f, OfficerSpeed = 0.9f, StationRange = 40f, OfficersPerCar = 2f, BubbleSeconds = 2.5f, BubbleMax = 30f;
         public bool Bubbles = true, CivBubbles = true, LabelOfficers = false;
         public float HitLv1 = 30f, HitLv2 = 50f, HitLv3 = 75f, KillsLv2 = 10f, KillsLv3 = 25f, RifleRange = 35f, ShotJitter = 20f;
@@ -327,7 +329,7 @@ namespace ZombieOutbreak
         static readonly Vector3[] OffLastPos = new Vector3[65536];
         static readonly uint[] OffLastMoveCheck = new uint[65536];
         internal static readonly bool[] GrabWasOfficer = new bool[65536];
-        public static int Rescued, Dismounts;
+        public static int Rescued, Dismounts, ResumedCommute;
         public class Cop { public uint Cit; public string Name = ""; public int Kills, Shots, Hits, Saves; public bool Dead;
             // 0.7.10 去向追踪（用户 2026-12-20：为什么会有警察「已不在城市」）：市民记录被游戏释放后只剩编号，所以每 256 帧记一次最后状态（不进存档）
             public string Gone; public bool LastDead, LastHomeBad, LastZombie, BittenInside; public int LastAge = -1; }
@@ -669,7 +671,7 @@ namespace ZombieOutbreak
                 if (Recs.Count > 0 && frame >= nextDiag)
                 {
                     nextDiag = frame + 1200;
-                    Debug.Log($"[Zombie] 诊断：记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
+                    Debug.Log($"[Zombie] 诊断：记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}，跑完继续上班 {ResumedCommute}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
                 }
 
                 // 惊慌到期复原
@@ -1239,9 +1241,19 @@ namespace ZombieOutbreak
                 InstState[i] = 0;
                 if ((insts[i].m_flags & CitizenInstance.Flags.Created) == 0 || insts[i].m_citizen != InstCitizen[i]) continue;
                 insts[i].m_flags &= ~CitizenInstance.Flags.Panicking;
+                var info = insts[i].Info;
+                // 0.7.12（用户 2026-12-20「警察局平时没人值班」）：去上班路上的人逃完接着去上班，不就近躲进别的楼
+                // （原来每次都躲进别人家，下一次 1.5 游戏小时后才再出门，丧尸多的片区员工永远到不了岗）。抓伤的人照旧躲楼等救护车。
+                uint kc = insts[i].m_citizen; var cz = cm.m_citizens.m_buffer;
+                ushort work = kc != 0 ? cz[kc].m_workBuilding : (ushort)0;
+                Rec wr; bool wounded = Recs.TryGetValue(kc, out wr) && wr.Wounded;
+                if (Settings.I.ResumeCommute && work != 0 && insts[i].m_targetBuilding == work && !wounded && info != null && info.m_citizenAI != null)
+                {
+                    try { info.m_citizenAI.SetTarget(i, ref insts[i], work); ResumedCommute++; } catch { }
+                    continue;
+                }
                 // 跑累了：就近找楼躲进去（原版重新寻路），不回原路线
                 ushort hide = NearestBuilding(insts[i].GetLastFramePosition(), 60f);
-                var info = insts[i].Info;
                 if (hide != 0 && info != null && info.m_citizenAI != null)
                 {
                     try { info.m_citizenAI.SetTarget(i, ref insts[i], hide); } catch { }
@@ -1641,7 +1653,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.11\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.12\"");
             ZPanel.Create();
             try
             {
