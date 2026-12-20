@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.13";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.15";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -1655,7 +1655,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.13\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.15\"");
             ZPanel.Create();
             try
             {
@@ -1666,6 +1666,7 @@ namespace ZombieOutbreak
             }
             catch (Exception e) { Debug.Log("[Zombie] 列特效失败: " + e.Message); }
             Debug.Log("[Zombie] 已就绪。" + Z.Summary());
+            ZExp.Start();
         }
         public override void OnLevelUnloading() { ZTrace.E("session_end"); ZTrace.Close(); Z.Loaded = false; ZPanel.Destroy(); Z.Clear(); }
     }
@@ -1682,10 +1683,65 @@ namespace ZombieOutbreak
         public override void OnUpdate(float realTimeDelta, float simulationTimeDelta)
         {
             if (!Z.Loaded) return;
+            try { ZExp.Update(); } catch (Exception e) { Debug.LogWarning("[Zombie] 实验: " + e.Message); }
             bool mod = (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
             if (!mod) return;
             if (Input.GetKeyDown(KeyCode.Z)) ZPanel.Toggle();
             if (Input.GetKeyDown(KeyCode.S)) ZPanel.SpawnAtCamera();
+        }
+    }
+
+    // 0.7.14 自动实验（KiroExperiment.txt 里 zombie_shots=N）：读档 25 秒后在镜头处爆发，60 秒起每 6 秒把镜头拉近一只丧尸、截一张图，
+    // 并把这只丧尸的颜色相关数据写进日志（用户 2026-12-20「丧尸完全没变色」，用来对照截图查是哪一步没生效）
+    public static class ZExp
+    {
+        static int shots, taken; static float t0, next; static bool on, spawned; static string dir;
+        public static void Start()
+        {
+            on = false;
+            try
+            {
+                string d = DataLocation.localApplicationData, f = Path.Combine(d, "KiroExperiment.txt");
+                if (!File.Exists(f)) return;
+                var lines = File.ReadAllLines(f); long exp = 0;
+                foreach (var ln in lines) if (ln.StartsWith("expires=")) long.TryParse(ln.Substring(8).Trim(), out exp);
+                if (DateTime.UtcNow.Ticks > exp) return;   // 0.7.15：只认实验脚本刚写的文件，不读 .done（12-20 泄漏到玩家自己的一局）
+                foreach (var ln in lines) if (ln.StartsWith("zombie_shots=")) int.TryParse(ln.Substring(13).Trim(), out shots);
+                if (shots <= 0) return;
+                dir = Path.Combine(d, "ZombieShots"); Directory.CreateDirectory(dir);
+                on = true; spawned = false; taken = 0; t0 = Time.realtimeSinceStartup; next = t0 + 60f;
+                Debug.Log($"[Zombie] 实验：25 秒后爆发，60 秒起截 {shots} 张丧尸近景到 {dir}");
+            }
+            catch (Exception e) { Debug.LogWarning("[Zombie] 实验读取失败: " + e.Message); }
+        }
+        public static void Update()
+        {
+            if (!on) return;
+            float t = Time.realtimeSinceStartup;
+            if (!spawned && t > t0 + 25f) { spawned = true; ZPanel.SpawnAtCamera(); Debug.Log("[Zombie] 实验：已在镜头处爆发"); }
+            if (t < next) return;
+            var cam = ToolsModifierControl.cameraController; var zs = Z.ZombieInstances;
+            if (cam == null || zs == null || zs.Length == 0) { next = t + 3f; return; }
+            var cm = Singleton<CitizenManager>.instance; var insts = cm.m_instances.m_buffer;
+            if ((taken & 1) == 0)
+            {   // 偶数步：拉近一只丧尸；奇数步：截图
+                ushort i = zs[taken / 2 % zs.Length];
+                var id = InstanceID.Empty; id.Citizen = insts[i].m_citizen;
+                cam.SetTarget(id, insts[i].GetLastFramePosition(), true);
+                cam.m_targetSize = 25f;
+                Color g = Color.clear; try { g = insts[i].Info.m_citizenAI.GetColor(i, ref insts[i], InfoManager.InfoMode.None, InfoManager.SubInfoMode.Default); } catch { }
+                Debug.Log($"[Zombie] 实验镜头 {taken / 2 + 1}：实体 {i} 市民 {insts[i].m_citizen} 标志 0x{(uint)insts[i].m_flags:X}（自定义颜色位={(insts[i].m_flags & CitizenInstance.Flags.CustomColor) != 0}）m_color={insts[i].m_color} GetColor={g} 当前信息视图={Singleton<InfoManager>.instance.CurrentMode} 模型={insts[i].Info?.name}");
+                next = t + 2.5f;
+            }
+            else
+            {
+                string p = Path.Combine(dir, $"zombie_{DateTime.Now:HHmmss}_{taken / 2 + 1}.png");
+                Application.CaptureScreenshot(p);
+                Debug.Log("[Zombie] 实验截图：" + p);
+                next = t + 3.5f;
+                if (taken / 2 + 1 >= shots) on = false;
+            }
+            taken++;
         }
     }
 
