@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.9";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.10";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -329,7 +329,9 @@ namespace ZombieOutbreak
         static readonly uint[] OffLastMoveCheck = new uint[65536];
         internal static readonly bool[] GrabWasOfficer = new bool[65536];
         public static int Rescued, Dismounts;
-        public class Cop { public uint Cit; public string Name = ""; public int Kills, Shots, Hits, Saves; public bool Dead; }
+        public class Cop { public uint Cit; public string Name = ""; public int Kills, Shots, Hits, Saves; public bool Dead;
+            // 0.7.10 去向追踪（用户 2026-12-20：为什么会有警察「已不在城市」）：市民记录被游戏释放后只剩编号，所以每 256 帧记一次最后状态（不进存档）
+            public string Gone; public bool LastDead, LastHomeBad, LastZombie, BittenInside; public int LastAge = -1; }
         internal static readonly Dictionary<uint, Cop> Cops = new Dictionary<uint, Cop>();
         static uint curShooter;
         internal static readonly string[] LvName = { "", "新手·手枪", "熟练·手枪", "精英·步枪" };
@@ -646,6 +648,7 @@ namespace ZombieOutbreak
                 ResolveGrabs(frame);
                 Falling(frame);
                 EndStates(frame);
+                if ((frame & 255) == 0) CopWatch();
                 if ((frame & 15) == 0) PoliceCars(frame);
                 if (ShotList.Count > 0) lock (ShotList) ShotList.RemoveAll(x => frame > x.F + 14);
                 Calibrate(frame);
@@ -1345,6 +1348,37 @@ namespace ZombieOutbreak
             var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer;
             cits[id].Sick = false;
             cits[id].Dead = true;   // 在楼里死亡 → 原版 CommonBuildingAI 会叫灵车
+            Cop cp; lock (Cops) if (Cops.TryGetValue(id, out cp)) cp.BittenInside = true;
+        }
+
+        // 0.7.10 警员去向：市民记录还在就记最后状态；记录没了（或编号被新市民复用：年龄变小）就按最后状态写原因
+        static void CopWatch()
+        {
+            var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer; var bs = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
+            lock (Cops) foreach (var c in Cops.Values)
+            {
+                if (c.Gone != null) continue;
+                uint k = c.Cit; if (k == 0 || k >= cits.Length) continue;
+                bool alive = (cits[k].m_flags & Citizen.Flags.Created) != 0;
+                if (alive && c.LastAge >= 0 && cits[k].Age + 2 < c.LastAge) alive = false;   // 编号被复用
+                if (!alive)
+                {
+                    c.Gone = c.Dead ? "殉职，遗体已被灵车收走"
+                        : c.LastZombie ? "变成丧尸后死亡，遗体已收走"
+                        : c.BittenInside ? "在楼里被丧尸咬死，遗体已收走"
+                        : c.LastDead ? "已去世（老死或病死），遗体已收走"
+                        : c.LastHomeBad ? "家没了（楼废弃、倒塌或被拆），搬离城市"
+                        : c.LastAge < 0 ? "读档前就不在了，原因不明"
+                        : "搬离城市（原因不明）";
+                    Debug.Log($"[Zombie] 警员档案：{c.Name} 不在城市了 → {c.Gone}（击毙 {c.Kills}）");
+                    ZTrace.E("cop_gone", $"\"cit\":{k},\"why\":\"{c.Gone}\"");
+                    continue;
+                }
+                c.LastAge = cits[k].Age; c.LastDead = cits[k].Dead; c.LastZombie = Recs.ContainsKey(k);
+                ushort hb = cits[k].m_homeBuilding;
+                c.LastHomeBad = hb == 0 || (bs[hb].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) != Building.Flags.Created
+                    || (bs[hb].m_flags & (Building.Flags.Abandoned | Building.Flags.Collapsed)) != 0;
+            }
         }
 
         static ushort StreetContact(uint self, Vector3 pos, uint frame)
@@ -1605,7 +1639,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.9\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.10\"");
             ZPanel.Create();
             try
             {
@@ -2202,7 +2236,7 @@ namespace ZombieOutbreak
                     feed[i].text = $"{c.Name}　{Z.LvName[lv]}　击毙 {c.Kills}　命中 {(c.Shots > 0 ? c.Hits * 100 / c.Shots : 0)}%　救人 {c.Saves}{(c.Dead ? "　【殉职】" : "")}";
                     feed[i].textColor = c.Dead ? new Color(0.7f, 0.7f, 0.7f) : lv == 3 ? new Color(1f, 0.85f, 0.3f) : lv == 2 ? new Color(0.6f, 0.9f, 1f) : Color.white;
                     feedPos[i] = Vector3.zero; feedId[i] = InstanceID.Empty; profCit[i] = c.Cit;
-                    feed[i].text += "　" + WhereIs(c.Cit) + "（点击定位）";
+                    feed[i].text += "　" + (c.Gone != null ? "已不在城市：" + c.Gone : WhereIs(c.Cit) + "（点击定位）");
                 }
                 return;
             }
