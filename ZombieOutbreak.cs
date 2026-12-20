@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.10";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.11";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -134,7 +134,6 @@ namespace ZombieOutbreak
             UIx.Slider(adv, "躲在楼里的丧尸：附近有警局时被清除的几率 %（每次检查）", 0f, 100f, 1f, s.PoliceKillPct, v => { s.PoliceKillPct = v; Settings.Save(); });
             UIx.Slider(adv, "躲在楼里的丧尸：警局作用半径（米）", 100f, 1500f, 50f, s.PoliceRadius, v => { s.PoliceRadius = v; Settings.Save(); });
             UIx.Slider(adv, "感染者+丧尸上限", 50f, 20000f, 50f, s.MaxCount, v => { s.MaxCount = v; Settings.Save(); });
-            UIx.Slider(adv, "封城时传染倍率 %", 0f, 100f, 5f, s.LockdownPct, v => { s.LockdownPct = v; Settings.Save(); });
             UIx.Check(adv, "丧尸染成黑色", s.Tint, b => { s.Tint = b; Settings.Save(); });
             UIx.Slider(adv, "红圈大小（米）", 1f, 12f, 0.5f, s.RingSize, v => { s.RingSize = v; Settings.Save(); });
             UIx.Check(adv, "丧尸脚下画红圈", s.Rings, b => { s.Rings = b; Settings.Save(); });
@@ -188,7 +187,7 @@ namespace ZombieOutbreak
         public float FleeMax = 500f, CorpseSeconds = 15f;
         public bool CorpseToBuilding = true;
         public float ZombieSpeed = 0.6f, GrabRadius = 3.5f, GrabPct = 35f, GrabKillPct = 25f, GrabTurnPct = 25f, WoundFrames = 7200f, TreatFrames = 900f;
-        public float ZombieLifeFrames = 40000f, SpawnCount = 5f, MaxCount = 3000f, AutoOutbreakPct = 0f, LockdownPct = 30f;
+        public float ZombieLifeFrames = 40000f, SpawnCount = 5f, MaxCount = 3000f, AutoOutbreakPct = 0f;
         public bool Tint = true, Rings = true, Panic = true, ShowInfected = false;
         public static Settings I = new Settings();
         static string FilePath => Path.Combine(DataLocation.localApplicationData, "ZombieOutbreak.xml");
@@ -356,13 +355,16 @@ namespace ZombieOutbreak
         static uint nextDiag; public static int OverlayCalls;
         public static int Bitten;
         public static int TotalInfected, Cured, Killed, Decayed, Turned;
-        public static bool Lockdown;
+        // 0.7.11 红色警报（替换原「封城」按钮，用户 2026-12-20）：开着时城市服务员工不分班次全员到岗、到了就留岗；
+        // 由「缺人停工」mod 按名字反射读取（ZombieOutbreak.Z.RedAlert），两个 mod 互不依赖、谁没装都不报错
+        public static bool RedAlert;
+        // 给「缺人停工」反射用：这个市民此刻是丧尸（丧尸不算员工）。两个 mod 都在模拟线程上调，不加锁
+        public static bool IsZombie(uint k) { Rec r; return Recs.TryGetValue(k, out r) && r.Stage == Zombie; }
         public static bool Loaded;
         static uint lastAutoCheck;
         static readonly Color32 ZombieColor = new Color32(22, 22, 22, 255);
         static Randomizer rnd = new Randomizer(20261219);
 
-        static float Mult => Lockdown ? Settings.I.LockdownPct / 100f : 1f;
         static bool Roll(float pct) => rnd.Int32(10000u) < (int)(pct * 100f);
 
         public static byte StageOf(uint citizen)
@@ -399,7 +401,7 @@ namespace ZombieOutbreak
         public static readonly List<Ev> Events = new List<Ev>();
         internal static readonly Dictionary<ushort, uint> ReportedUntil = new Dictionary<ushort, uint>();
         internal static volatile ushort[] ReportedBuildings = new ushort[0];
-        static readonly Color EvRed = new Color(1f, 0.35f, 0.35f), EvOrange = new Color(1f, 0.7f, 0.3f), EvBlue = new Color(0.5f, 0.75f, 1f), EvGreen = new Color(0.5f, 1f, 0.5f), EvGray = new Color(0.85f, 0.85f, 0.85f);
+        internal static readonly Color EvRed = new Color(1f, 0.35f, 0.35f), EvOrange = new Color(1f, 0.7f, 0.3f), EvBlue = new Color(0.5f, 0.75f, 1f), EvGreen = new Color(0.5f, 1f, 0.5f), EvGray = new Color(0.85f, 0.85f, 0.85f);
         internal static void Log(string text, Vector3 pos, Color col) => Log(text, pos, col, InstanceID.Empty);
         internal static void Log(string text, Vector3 pos, Color col, InstanceID id)
         {
@@ -435,7 +437,7 @@ namespace ZombieOutbreak
         {
             int inf = 0, zom = 0;
             lock (Lock) foreach (var r in Recs.Values) { if (r.Stage == Zombie) zom++; else inf++; }
-            return $"[Zombie] 疫情：丧尸 {zom}，潜伏 {inf}，累计感染 {TotalInfected}，尸变 {Turned}，治愈 {Cured}，咬死 {Bitten}，击毙 {Killed}，自然倒下 {Decayed}，封城={(Lockdown ? "是" : "否")}";
+            return $"[Zombie] 疫情：丧尸 {zom}，潜伏 {inf}，累计感染 {TotalInfected}，尸变 {Turned}，治愈 {Cured}，咬死 {Bitten}，击毙 {Killed}，自然倒下 {Decayed}，红色警报={(RedAlert ? "开" : "关")}";
         }
 
         static void Infect(uint k, uint frame, float incubation = -1f)
@@ -613,7 +615,7 @@ namespace ZombieOutbreak
                             if (!invadeCd.TryGetValue(id, out cd) || frame >= cd)
                             {
                                 invadeCd[id] = frame + 300;
-                                if (Roll(s.BreachPct * Mult)) { Log($"丧尸攻破了「{BName(near)}」，冲进去咬人", pos, EvRed); Sound(2, pos); Sound(0, pos); InvadeBuilding(near, id, frame); Breaches++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
+                                if (Roll(s.BreachPct)) { Log($"丧尸攻破了「{BName(near)}」，冲进去咬人", pos, EvRed); Sound(2, pos); Sound(0, pos); InvadeBuilding(near, id, frame); Breaches++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
                             }
                         }
                         // 附近的楼报警 → 原版派警车
@@ -667,7 +669,7 @@ namespace ZombieOutbreak
                 if (Recs.Count > 0 && frame >= nextDiag)
                 {
                     nextDiag = frame + 1200;
-                    Debug.Log($"[Zombie] 诊断：记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，警车在册 {ammo.Count}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
+                    Debug.Log($"[Zombie] 诊断：记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
                 }
 
                 // 惊慌到期复原
@@ -702,11 +704,11 @@ namespace ZombieOutbreak
 
         // 开一枪：画弹道，按命中率返回是否打中
         static bool Fire(Vector3 from, Vector3 to, uint frame) => Fire(from, to, frame, Settings.I.PoliceHitPct);
-        static bool Fire(Vector3 from, Vector3 to, uint frame, float hitPct)
+        static bool Fire(Vector3 from, Vector3 to, uint frame, float hitPct, bool rifle = false)
         {
             bool hit = Roll(hitPct);
             lock (ShotList) ShotList.Add(new Shot { A = from, B = to + Vector3.up * 1f, F = frame, Hit = hit });
-            Sound(1, from);
+            Sound(rifle ? 4 : 1, from);   // 0.7.11：精英步枪单独一种声音（用户 2026-12-20）
             Shots++;
             return hit;
         }
@@ -819,7 +821,7 @@ namespace ZombieOutbreak
                             offAmmo[o]--;
                             cop.Shots++;
                             float hp = HitOf(lv) * Mathf.Lerp(1f, 0.6f, Mathf.Clamp01(Mathf.Sqrt(d2) / osd));   // 越远越难打中
-                            bool hit = Fire(op + Vector3.up * 1.4f, zp, frame, hp);
+                            bool hit = Fire(op + Vector3.up * 1.4f, zp, frame, hp, lv == 3);
                             if (hit) cop.Hits++;
                             ZTrace.E("shot", $"\"car\":{v},\"off\":{o},\"lv\":{lv},\"p\":{ZTrace.N(hp)},\"z\":{t},\"dist\":{ZTrace.N(Mathf.Sqrt(d2))},\"hit\":{(hit ? "true" : "false")},\"grabbing\":{(grabbing.Contains(t) ? "true" : "false")},\"ammo\":{offAmmo[o]}");
                             if (hit)
@@ -1064,7 +1066,7 @@ namespace ZombieOutbreak
             uint k = insts[prey].m_citizen;
             if (k == 0 || Recs.ContainsKey(k) || grabUntil.ContainsKey(prey)) return;
             uint cd; if (escaped.TryGetValue(k, out cd) && frame < cd) return;
-            float pct = Settings.I.GrabPct * Mult;
+            float pct = Settings.I.GrabPct;
             if ((insts[prey].m_flags & (CitizenInstance.Flags.WaitingTransport | CitizenInstance.Flags.WaitingTaxi | CitizenInstance.Flags.SittingDown)) != 0) pct *= 2f;   // 等车/坐着的人跑不掉
             var age = Citizen.GetAgeGroup(cits[k].Age);
             if (age == Citizen.AgeGroup.Senior || age == Citizen.AgeGroup.Child) pct *= 1.5f;
@@ -1436,7 +1438,7 @@ namespace ZombieOutbreak
         {
             if (c == 0 || c == self || cits[c].Dead || Recs.ContainsKey(c)) return;
             if (cits[c].GetBuildingByLocation() != b || cits[c].CurrentLocation == Citizen.Location.Moving) return;
-            if (!Roll(Settings.I.InvadePct * Mult)) return;
+            if (!Roll(Settings.I.InvadePct)) return;
             if (Roll(Settings.I.KillPct)) { cits[c].Sick = false; cits[c].Dead = true; Bitten++; }   // 楼里死亡 → 原版叫灵车
             else Infect(c, frame);
         }
@@ -1588,7 +1590,7 @@ namespace ZombieOutbreak
 
         internal static void Clear()
         {
-            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; Lockdown = false; lock (Cops) Cops.Clear(); }
+            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; RedAlert = false; lock (Cops) Cops.Clear(); }
         }
 
         // 存档：版本 1
@@ -1597,7 +1599,7 @@ namespace ZombieOutbreak
             var ms = new MemoryStream(); var w = new BinaryWriter(ms);
             lock (Lock)
             {
-                w.Write((byte)3); w.Write(Lockdown);
+                w.Write((byte)3); w.Write(RedAlert);
                 w.Write(TotalInfected); w.Write(Cured); w.Write(Killed); w.Write(Decayed); w.Write(Turned);
                 w.Write(Recs.Count);
                 foreach (var kv in Recs) { w.Write(kv.Key); w.Write(kv.Value.Stage); w.Write(kv.Value.Until); w.Write(kv.Value.Wounded); }
@@ -1618,7 +1620,7 @@ namespace ZombieOutbreak
             byte ver = r.ReadByte(); if (ver < 1 || ver > 3) return;
             lock (Lock)
             {
-                Lockdown = r.ReadBoolean();
+                RedAlert = r.ReadBoolean();   // 0.7.11 起这一位存红色警报（旧档里是「封城」）
                 TotalInfected = r.ReadInt32(); Cured = r.ReadInt32(); Killed = r.ReadInt32(); Decayed = r.ReadInt32(); Turned = r.ReadInt32();
                 int n = r.ReadInt32();
                 for (int i = 0; i < n; i++) { uint id = r.ReadUInt32(); byte st = r.ReadByte(); uint until = r.ReadUInt32(); bool wd = ver >= 2 && r.ReadBoolean(); Recs[id] = new Rec { Stage = st, Until = until, Wounded = wd }; }
@@ -1639,7 +1641,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.10\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.11\"");
             ZPanel.Create();
             try
             {
@@ -2070,7 +2072,12 @@ namespace ZombieOutbreak
             label = AddUIComponent<UILabel>(); label.isInteractive = false; label.relativePosition = new Vector3(12, 40); label.textScale = 0.8f; label.autoSize = true;
             // 0.6.4：四个按钮排一行。0.5.x 的「全部治愈」放在图例同一高度，图例标签自动变宽后盖住了它 → 点不到
             AddButton("镜头处爆发", 12, 160, SpawnAtCamera, 78);
-            lockBtn = AddButton("封城", 92, 160, () => Z.Lockdown = !Z.Lockdown, 78);
+            lockBtn = AddButton("红色警报", 92, 160, () =>
+            {
+                Z.RedAlert = !Z.RedAlert;
+                Z.Log(Z.RedAlert ? "红色警报！城市服务员工不分班次全部到岗" : "红色警报解除，城市服务恢复排班", Vector3.zero, Z.RedAlert ? Z.EvRed : Z.EvGreen);
+                Debug.Log("[Zombie] 红色警报 " + (Z.RedAlert ? "开" : "关"));
+            }, 78);
             AddButton("找丧尸", 172, 160, FindOne, 78);
             AddButton("全部治愈", 252, 160, () => Singleton<SimulationManager>.instance.AddAction(Z.CureAll), 78);
             legend = AddUIComponent<UILabel>(); legend.relativePosition = new Vector3(12, 198); legend.textScale = 0.7f;
@@ -2220,8 +2227,8 @@ namespace ZombieOutbreak
             int inf = 0, zom = 0;
             lock (Z.Lock) foreach (var r in Z.Recs.Values) { if (r.Stage == Z.Zombie) zom++; else inf++; }
             string phase = zom == 0 && inf == 0 ? "平安" : zom < 20 ? "零号病人" : zom < 200 ? "扩散中" : zom < 1000 ? "全城蔓延" : "城市崩溃";
-            label.text = $"阶段：{phase}　封城：{(Z.Lockdown ? "已封" : "未封")}\n丧尸 {zom}　潜伏/抓伤 {inf}\n被抓 {Z.Grabs}　咬死 {Z.Bitten}　当场尸变 {Z.GrabTurns}　救下 {Z.Rescued}\n抓伤 {Z.Wounded}　医院救活 {Z.Treated}　破门 {Z.Breaches}\n报警 {Z.Reports}　开枪 {Z.Shots}　击毙 {Z.Killed}　警员殉职 {Z.CopsKilled}　警员尸变 {Z.CopsTurned}\nCtrl+Shift+Z 隐藏面板";
-            if (lockBtn != null) lockBtn.text = Z.Lockdown ? "解封" : "封城";
+            label.text = $"阶段：{phase}　红色警报：{(Z.RedAlert ? "开（服务员工全员到岗）" : "关")}\n丧尸 {zom}　潜伏/抓伤 {inf}\n被抓 {Z.Grabs}　咬死 {Z.Bitten}　当场尸变 {Z.GrabTurns}　救下 {Z.Rescued}\n抓伤 {Z.Wounded}　医院救活 {Z.Treated}　破门 {Z.Breaches}\n报警 {Z.Reports}　开枪 {Z.Shots}　击毙 {Z.Killed}　警员殉职 {Z.CopsKilled}　警员尸变 {Z.CopsTurned}\nCtrl+Shift+Z 隐藏面板";
+            if (lockBtn != null) lockBtn.text = Z.RedAlert ? "解除警报" : "红色警报";
             if (mini != null) mini.text = $"丧尸 {zom}　{phase}";
             if (Settings.I.PanelCollapsed) return;
             if (profBtn != null) profBtn.text = showProf ? "事件播报" : "警员档案";
@@ -2272,9 +2279,15 @@ namespace ZombieOutbreak
                 // 2 破门：低沉撞击
                 Make("breach", 0.6f, t => (0.7f * Mathf.Sin(2 * Mathf.PI * 55f * t) + 0.5f * noise()) * Mathf.Exp(-t * 7f)),
                 // 3 惨叫：低一点、带嘶哑
-                Make("death", 0.9f, t => { float f = 520f - 250f * t; return 0.45f * Mathf.Sin(2 * Mathf.PI * f * t) * Mathf.Clamp01((0.9f - t) * 3f) * Mathf.Min(1f, t * 15f) + 0.15f * noise() * Mathf.Clamp01((0.9f - t) * 3f); }) };
+                Make("death", 0.9f, t => { float f = 520f - 250f * t; return 0.45f * Mathf.Sin(2 * Mathf.PI * f * t) * Mathf.Clamp01((0.9f - t) * 3f) * Mathf.Min(1f, t * 15f) + 0.15f * noise() * Mathf.Clamp01((0.9f - t) * 3f); }),
+                // 4 步枪：比手枪更脆的高频爆裂 + 更沉的低频冲击 + 约 0.13 秒后的街道回声，整体更长更响
+                Make("rifle", 0.7f, t => {
+                    float crack = noise() * Mathf.Exp(-t * 60f) * 1.1f;
+                    float boom = 0.7f * Mathf.Sin(2 * Mathf.PI * 55f * t) * Mathf.Exp(-t * 9f);
+                    float te = t - 0.13f; float echo = te > 0 ? 0.35f * noise() * Mathf.Exp(-te * 14f) : 0f;
+                    return crack + boom + echo; }) };
         }
-        readonly float[] nextByKind = new float[4];
+        readonly float[] nextByKind = new float[5];
         AudioSource[] pool; int poolIdx;
         void PlaySounds()
         {
@@ -2287,7 +2300,7 @@ namespace ZombieOutbreak
             Vector3 focus = cc != null ? cc.m_currentPosition : cam.transform.position;
             float zoom = cc != null ? cc.m_currentSize : 500f;
             float radius = Mathf.Clamp(zoom * Settings.I.SoundZoom, 40f, Settings.I.SoundDistance);
-            bool[] played = new bool[4];
+            bool[] played = new bool[5];
             foreach (var e in q)
             {
                 if (played[e.Kind]) continue;   // 同一帧同类只响一次
@@ -2302,7 +2315,7 @@ namespace ZombieOutbreak
                 var a = pool[poolIdx++ % pool.Length];
                 a.panStereo = sp.z > 0 ? Mathf.Clamp((sp.x / Screen.width - 0.5f) * 1.6f, -0.8f, 0.8f) : 0f;   // 屏幕左边的声音从左声道出
                 a.PlayOneShot(clips[e.Kind], vol); played[e.Kind] = true;
-                nextByKind[e.Kind] = Time.realtimeSinceStartup + (e.Kind == 1 ? 0.2f : e.Kind == 2 ? 1f : Settings.I.ScreamGap);
+                nextByKind[e.Kind] = Time.realtimeSinceStartup + (e.Kind == 1 || e.Kind == 4 ? 0.2f : e.Kind == 2 ? 1f : Settings.I.ScreamGap);
             }
         }
 
