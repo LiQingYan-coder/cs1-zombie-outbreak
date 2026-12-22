@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.15";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.16";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -87,11 +87,17 @@ namespace ZombieOutbreak
             UIx.Slider(core, "被抓住后：当场尸变 %（剩下的是抓伤逃脱）", 0f, 100f, 5f, s.GrabTurnPct, v => { s.GrabTurnPct = v; Settings.Save(); });
             UIx.Slider(core, "围在楼外时破门的几率 %（约每 5 秒判一次）", 0f, 50f, 0.5f, s.BreachPct, v => { s.BreachPct = v; Settings.Save(); });
             UIx.Slider(core, "每天自动爆发几率 %（0=只手动）", 0f, 50f, 1f, s.AutoOutbreakPct, v => { s.AutoOutbreakPct = v; Settings.Save(); });
-            UIx.Slider(core, "丧尸寿命（模拟帧，到期倒地死亡）", 6000f, 120000f, 2000f, s.ZombieLifeFrames, v => { s.ZombieLifeFrames = v; Settings.Save(); });
             UIx.Slider(core, "新手（手枪）命中率 %", 5f, 100f, 5f, s.HitLv1, v => { s.HitLv1 = v; Settings.Save(); });
-            UIx.Check(core, "音效（尖叫、枪声、破门）", s.Sound, b => { s.Sound = b; Settings.Save(); });
+            UIx.Check(core, "音效（尖叫、惊呼、枪声、破门）", s.Sound, b => { s.Sound = b; Settings.Save(); });
+            // 0.7.16（用户 2026-12-22「小人逃跑的时候配上人们惊呼的声音，算定一个几率」）
+            UIx.Slider(core, "开始逃跑时惊呼的几率 %（每人掷一次；声音是 mod 目录 Sounds 里的 .wav，可自己加）", 0f, 100f, 1f, s.FleeShoutPct, v => { s.FleeShoutPct = v; Settings.Save(); });
+            // 0.7.16（用户 2026-12-22「警察局附近的人都会往警察局跑，不论什么类型、什么 size」）
+            UIx.Slider(core, "附近有警察局时，逃跑的人往警察局跑（范围，米；0=关）", 0f, 1000f, 25f, s.RefugeRadius, v => { s.RefugeRadius = v; Settings.Save(); });
+            UIx.Slider(core, "丧尸换目标时追去「有人躲进去的警察局」的几率 %", 0f, 100f, 5f, s.LurePct, v => { s.LurePct = v; Settings.Save(); });
+            UIx.Slider(core, "丧尸能察觉到有人躲进警察局的距离（米）", 100f, 3000f, 50f, s.LureRadius, v => { s.LureRadius = v; Settings.Save(); });
+            UIx.Slider(core, "抓伤逃脱后多久又会被丧尸抓（模拟帧，60≈1秒）", 600f, 12000f, 300f, s.WoundRegrabFrames, v => { s.WoundRegrabFrames = v; Settings.Save(); });
             UIx.Check(core, "对话气泡（警员喊话、路人呼救、丧尸低吼）", s.Bubbles, b => { s.Bubbles = b; Settings.Save(); });
-            UIx.Check(core, "头顶显示文字提示（围攻中/被抓/抓伤/死亡/已报警）", s.ShowLabels, b => { s.ShowLabels = b; Settings.Save(); });
+            UIx.Check(core, "头顶显示文字提示（围攻中/被抓/死亡/已报警）", s.ShowLabels, b => { s.ShowLabels = b; Settings.Save(); });
             UIx.Check(core, "显示全部高级选项（勾上后重新打开这个设置页才会出现）", s.ShowAdvanced, b => { s.ShowAdvanced = b; Settings.Save(); });
             var tools = helper.AddGroup("工具");
             tools.AddButton("面板位置和大小复位（拖丢了时用）", () => { s.PanelX = 80f; s.PanelY = 120f; s.PanelW = 340f; s.PanelH = 600f; s.PanelCollapsed = false; Settings.Save(); ZPanel.ResetPos(); });
@@ -142,8 +148,7 @@ namespace ZombieOutbreak
             UIx.Check(adv, "丧尸脚下画红圈", s.Rings, b => { s.Rings = b; Settings.Save(); });
             UIx.Slider(adv, "最多同时显示几个文字提示", 5f, 200f, 5f, s.LabelMax, v => { s.LabelMax = v; Settings.Save(); });
             UIx.Slider(adv, "文字提示显示距离（米，离镜头）", 100f, 3000f, 50f, s.LabelDistance, v => { s.LabelDistance = v; Settings.Save(); });
-            UIx.Check(adv, "头顶显示「逃跑！」（逃的人多时会很密）", s.LabelFlee, b => { s.LabelFlee = b; Settings.Save(); });
-            UIx.Check(adv, "逃跑的人也尖叫（默认关，人多时会很吵）", s.FleeScream, b => { s.FleeScream = b; Settings.Save(); });
+            UIx.Slider(adv, "逃跑惊呼最短间隔（秒）", 0.1f, 5f, 0.1f, s.FleeShoutGap, v => { s.FleeShoutGap = v; Settings.Save(); });
             UIx.Slider(adv, "尖叫/惨叫最短间隔（秒）", 0.5f, 15f, 0.5f, s.ScreamGap, v => { s.ScreamGap = v; Settings.Save(); });
             UIx.Slider(adv, "音效音量", 0f, 1f, 0.05f, s.Volume, v => { s.Volume = v; Settings.Save(); });
             UIx.Slider(adv, "能听到的最远距离上限（米，从镜头看着的地面点算）", 50f, 2000f, 50f, s.SoundDistance, v => { s.SoundDistance = v; Settings.Save(); });
@@ -181,11 +186,11 @@ namespace ZombieOutbreak
         public int SettingsVersion = 0;
         public float CarsPerScene = 2f, SceneRadius = 80f, ReportMerge = 150f, FallPct = 1.5f, FallFrames = 150f;
         public bool PoliceDispatch = true, Flee = true, ShowAdvanced = false;
-        public bool ShowLabels = true, ShowFeed = true, Sound = true, LabelFlee = true, PanelCollapsed = false;
+        public bool ShowLabels = true, ShowFeed = true, Sound = true, PanelCollapsed = false;
         public float PanelX = 80f, PanelY = 120f, PanelW = 340f, PanelH = 600f;
         public float Volume = 0.6f, SoundDistance = 400f, ScreamGap = 3f, SoundZoom = 0.5f;
         public bool SoundOnScreen = true;
-        public bool FleeScream = false;
+        public float FleeShoutPct = 15f, FleeShoutGap = 0.6f, RefugeRadius = 300f, LurePct = 70f, LureRadius = 800f, WoundRegrabFrames = 1800f;   // 0.7.16 惊呼几率 / 惊呼间隔 / 逃向警局范围
         public float LabelMax = 40f, LabelDistance = 700f;
         public float BreachPct = 4f, AttentionFrames = 900f, HordePct = 45f, HordeRadius = 80f;
         public float FleeMax = 500f, CorpseSeconds = 15f;
@@ -294,6 +299,13 @@ namespace ZombieOutbreak
         internal static readonly Vector3[] ChaseDest = new Vector3[65536];
         internal static readonly uint[] LastMove = new uint[65536];
         internal static readonly float[] FleeSpeed = new float[65536];
+        internal static readonly ushort[] Refuge = new ushort[65536];   // 0.7.16 逃跑者要去的警察局（0=没有，照旧背对丧尸跑）
+        static readonly Dictionary<uint, KeyValuePair<ushort, uint>> refugeCheck = new Dictionary<uint, KeyValuePair<ushort, uint>>();   // 市民 → (警局, 何时核对进没进门)
+        static readonly List<uint> tmpRef = new List<uint>();
+        internal static int RefugeRuns, RefugeIn, RefugeMiss, LureTrips, PoliceBreaches;
+        internal static readonly HashSet<ushort> LureStations = new HashSet<ushort>();   // 有幸存者往里躲的警察局：吸引丧尸
+        static readonly List<ushort> tmpLure = new List<ushort>();
+        static readonly Dictionary<ushort, uint> noCrewUntil = new Dictionary<ushort, uint>();   // 0.7.16 派不出警员的警车：这段时间内不再停车
         static readonly Dictionary<ushort, uint> fleeUntil = new Dictionary<ushort, uint>();
         static readonly Dictionary<ushort, uint> fleeStart = new Dictionary<ushort, uint>();
         static readonly Dictionary<ushort, uint> corpseUntil = new Dictionary<ushort, uint>();
@@ -578,7 +590,7 @@ namespace ZombieOutbreak
                         InstState[inst] = 1; InstCitizen[inst] = id;
                         if (s.Tint) { insts[inst].m_flags |= CitizenInstance.Flags.CustomColor; insts[inst].m_color = ZombieColor; }
                         Vector3 pos = insts[inst].GetLastFramePosition();
-                        if (frame >= r.Until) { KillOnStreet(id, inst, pos, frame); Recs.Remove(id); Decayed++; continue; }
+                        // 0.7.16：丧尸没有寿命，只会被打死（用户 2026-12-22）。原来到 ZombieLifeFrames 就倒地
                         ushort prey = StreetContact(id, pos, frame);
                         if (prey != 0)
                         {
@@ -595,7 +607,13 @@ namespace ZombieOutbreak
                             // 注意力到期：重新挑目标 —— 凑尸群 / 有人的楼 / 漫无目的地游荡
                             r.NextAct = frame + (uint)(s.AttentionFrames * (0.6f + 0.8f * rnd.Int32(100u) / 100f));
                             Vector3 dest = pos; bool picked = false;
-                            if (Roll(s.HordePct))
+                            // 0.7.16：幸存者往警察局躲，丧尸跟着去 → 尸潮最后围到警局（用户 2026-12-22）
+                            if (s.LurePct > 0 && LureStations.Count > 0 && Roll(s.LurePct))
+                            {
+                                ushort lb = NearestLure(pos, s.LureRadius);
+                                if (lb != 0) { dest = Singleton<BuildingManager>.instance.m_buildings.m_buffer[lb].m_position; picked = true; LureTrips++; }
+                            }
+                            if (!picked && Roll(s.HordePct))
                             {
                                 Vector3 sum = Vector3.zero; int n = 0; float hr2 = s.HordeRadius * s.HordeRadius;
                                 foreach (var zp in lastZPos) { float d2 = (zp - pos).sqrMagnitude; if (d2 > 4f && d2 < hr2) { sum += zp; n++; } }
@@ -619,7 +637,7 @@ namespace ZombieOutbreak
                             if (!invadeCd.TryGetValue(id, out cd) || frame >= cd)
                             {
                                 invadeCd[id] = frame + 300;
-                                if (Roll(s.BreachPct)) { Log($"丧尸攻破了「{BName(near)}」，冲进去咬人", pos, EvRed); Sound(2, pos); Sound(0, pos); InvadeBuilding(near, id, frame); Breaches++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
+                                if (Roll(s.BreachPct)) { bool pol = IsPolice(near); if (pol) PoliceBreaches++; Log(pol ? $"尸潮攻破了警察局「{BName(near)}」！躲在里面的人被咬" : $"丧尸攻破了「{BName(near)}」，冲进去咬人", pos, EvRed); Sound(2, pos); Sound(0, pos); InvadeBuilding(near, id, frame); Breaches++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
                             }
                         }
                         // 附近的楼报警 → 原版派警车
@@ -638,7 +656,6 @@ namespace ZombieOutbreak
                         {
                             r.NextAct = frame + 300 + rnd.UInt32(300u);
                             var bpos = Singleton<BuildingManager>.instance.m_buildings.m_buffer[b].m_position;
-                            if (frame >= r.Until) { Kill(id); Recs.Remove(id); Decayed++; continue; }
                             if (PoliceNear(bpos) && Roll(s.PoliceKillPct)) { var bid2 = InstanceID.Empty; bid2.Building = b; Log($"警察在「{BName(b)}」里清除了一只丧尸", bpos, EvBlue, bid2); Kill(id); Recs.Remove(id); Killed++; continue; }
                             InvadeBuilding(b, id, frame);
                             ushort next = FindBuildingWithPeople(bpos, 300f, b);
@@ -673,7 +690,7 @@ namespace ZombieOutbreak
                 if (Recs.Count > 0 && frame >= nextDiag)
                 {
                     nextDiag = frame + 1200;
-                    Debug.Log($"[Zombie] 诊断：记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}，跑完继续上班 {ResumedCommute}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
+                    Debug.Log($"[Zombie] 诊断：逃向警局 {RefugeRuns}（进门 {RefugeIn}/没进去 {RefugeMiss}），丧尸奔向警局 {LureTrips} 次，警局被攻破 {PoliceBreaches} 次，记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}，跑完继续上班 {ResumedCommute}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
                 }
 
                 // 惊慌到期复原
@@ -750,6 +767,9 @@ namespace ZombieOutbreak
                     if (!engStart.ContainsKey(v))
                     {
                         // 刚收队：冷却期内只为贴脸（15 米）的丧尸再停车，免得「刚上车又下车」
+                        // 0.7.16：派不出人的车 1 分钟内不再停车。原来冷却期内仍为 15 米内的丧尸停车 → 刹车 45 帧、派人失败、走 16 帧、又刹车，
+                        // 车在原地一抖一抖（12-22 trace：deploy_fail 8150 次、car_reengage_soon 8016 次，单车最多 396 次）
+                        uint nc; if (noCrewUntil.TryGetValue(v, out nc) && frame < nc) continue;
                         uint lu; bool cooling = leftUntil.TryGetValue(v, out lu) && frame < lu;
                         ushort best = NearestZombie(zs, insts, vp, cooling ? 225f : range2);
                         if (best == 0) continue;
@@ -773,8 +793,8 @@ namespace ZombieOutbreak
                     {
                         var vid = InstanceID.Empty; vid.Vehicle = v;
                         Log("警局里没有在岗警员可下车，警车离开", vp, EvGray, vid);
-                        ZTrace.E("deploy_fail", $"\"car\":{v},\"station\":{vs[v].m_sourceBuilding}");
-                        Leave(v, frame, "无人可派"); try { ai.SetTarget(v, ref vs[v], 0); } catch { }
+                        ZTrace.E("deploy_fail", $"\"car\":{v},\"station\":{vs[v].m_sourceBuilding},{CrewStats(vs[v].m_sourceBuilding)}");   // 0.7.16 加在编人数分布：查「为什么派不出人」
+                        Leave(v, frame, "无人可派"); noCrewUntil[v] = frame + (uint)Mathf.Max(3600f, Settings.I.LeaveCooldown * 3f); try { ai.SetTarget(v, ref vs[v], 0); } catch { }
                     }
                     continue;
                 }
@@ -960,6 +980,32 @@ namespace ZombieOutbreak
         }
 
         // 从这辆车所属警局里找此刻在岗的警员，在车后（背对丧尸那一侧）生成他们的步行实体
+        // 0.7.16（用户 2026-12-22「为什么就这么点警」）：警局在编员工此刻在哪 —— 在岗可派 / 已下车 / 在路上 / 在家 / 别处 / 死亡或感染
+        static string CrewStats(ushort st)
+        {
+            if (st == 0) return "\"crew\":null";
+            var cm = Singleton<CitizenManager>.instance; var cits = cm.m_citizens.m_buffer; var units = cm.m_units.m_buffer;
+            int total = 0, ready = 0, outNow = 0, moving = 0, home = 0, other = 0, dead = 0;
+            uint u = Singleton<BuildingManager>.instance.m_buildings.m_buffer[st].m_citizenUnits; int guard = 0;
+            while (u != 0 && guard++ < 65536)
+            {
+                if ((units[u].m_flags & CitizenUnit.Flags.Work) != 0)
+                    foreach (var c in new[] { units[u].m_citizen0, units[u].m_citizen1, units[u].m_citizen2, units[u].m_citizen3, units[u].m_citizen4 })
+                    {
+                        if (c == 0 || cits[c].m_workBuilding != st) continue;
+                        total++;
+                        if (cits[c].Dead || Recs.ContainsKey(c)) dead++;
+                        else if (cits[c].CurrentLocation == Citizen.Location.Work && cits[c].m_instance == 0 && cits[c].m_vehicle == 0) ready++;
+                        else if (cits[c].m_instance != 0 && InstState[cits[c].m_instance] == 5) outNow++;
+                        else if (cits[c].CurrentLocation == Citizen.Location.Moving) moving++;
+                        else if (cits[c].CurrentLocation == Citizen.Location.Home) home++;
+                        else other++;
+                    }
+                u = units[u].m_nextUnit;
+            }
+            return $"\"crew\":{{\"total\":{total},\"ready\":{ready},\"out\":{outNow},\"moving\":{moving},\"home\":{home},\"other\":{other},\"dead_or_infected\":{dead}}}";
+        }
+
         static bool SpawnCrew(ushort v, Vehicle[] vs, Vector3 vp, uint frame)
         {
             var cm = Singleton<CitizenManager>.instance; var cits = cm.m_citizens.m_buffer; var units = cm.m_units.m_buffer; var insts = cm.m_instances.m_buffer;
@@ -1068,7 +1114,7 @@ namespace ZombieOutbreak
         {
             var cm = Singleton<CitizenManager>.instance; var insts = cm.m_instances.m_buffer; var cits = cm.m_citizens.m_buffer;
             uint k = insts[prey].m_citizen;
-            if (k == 0 || Recs.ContainsKey(k) || grabUntil.ContainsKey(prey)) return;
+            if (k == 0 || Immune(k) || grabUntil.ContainsKey(prey)) return;
             uint cd; if (escaped.TryGetValue(k, out cd) && frame < cd) return;
             float pct = Settings.I.GrabPct;
             if ((insts[prey].m_flags & (CitizenInstance.Flags.WaitingTransport | CitizenInstance.Flags.WaitingTaxi | CitizenInstance.Flags.SittingDown)) != 0) pct *= 2f;   // 等车/坐着的人跑不掉
@@ -1079,7 +1125,7 @@ namespace ZombieOutbreak
             bool wasOfficer = InstState[prey] == 5;
             GrabWasOfficer[prey] = wasOfficer;
             ZTrace.E("grab", $"\"z\":{zombieInst},\"prey\":{prey},\"officer\":{(wasOfficer ? "true" : "false")},\"pos\":{ZTrace.P(insts[prey].GetLastFramePosition())}");
-            fleeUntil.Remove(prey); fleeStart.Remove(prey); FallUntil[prey] = 0; FallAt[prey] = 0;
+            fleeUntil.Remove(prey); fleeStart.Remove(prey); Refuge[prey] = 0; FallUntil[prey] = 0; FallAt[prey] = 0;
             InstState[prey] = 2; InstCitizen[prey] = k;
             grabUntil[prey] = frame + 180; grabbedBy[prey] = zombieInst;
             ChaseDest[zombieInst] = insts[prey].GetLastFramePosition();   // 扑到猎物身上
@@ -1102,9 +1148,9 @@ namespace ZombieOutbreak
                 if ((insts[prey].m_flags & CitizenInstance.Flags.Created) == 0 || insts[prey].m_citizen != k || k == 0) continue;
                 Vector3 pos = insts[prey].GetLastFramePosition();
                 int roll = rnd.Int32(100u);
-                if (roll < Settings.I.GrabKillPct) { Log($"{CName(k)} 被丧尸咬死", pos, EvRed); Sound(3, pos); KillOnStreet(k, prey, pos, frame); GrabKills++; Bitten++; }
+                if (roll < Settings.I.GrabKillPct) { Log($"{CName(k)} 被丧尸咬死", pos, EvRed); Sound(3, pos); KillOnStreet(k, prey, pos, frame); Rec wd; if (Recs.TryGetValue(k, out wd) && wd.Stage == Infected) Recs.Remove(k); GrabKills++; Bitten++; }
                 else if (roll < Settings.I.GrabKillPct + Settings.I.GrabTurnPct) { Log($"{CName(k)} 被咬后当场变成丧尸", pos, EvRed); MakeZombie(k, frame); GrabTurns++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
-                else { if (GrabWasOfficer[prey]) ZTrace.E("officer_wounded", $"\"off\":{prey}"); Log($"{CName(k)} 被抓伤后挣脱逃走，急需送医", pos, EvOrange); Wound(k, frame); escaped[k] = frame + 600; GrabEscapes++; }
+                else { if (GrabWasOfficer[prey]) ZTrace.E("officer_wounded", $"\"off\":{prey}"); Log($"{CName(k)} 被抓伤后挣脱逃走，急需送医", pos, EvOrange); Wound(k, frame); escaped[k] = frame + (uint)Mathf.Max(600f, Settings.I.WoundRegrabFrames); GrabEscapes++; }
             }
         }
 
@@ -1188,6 +1234,69 @@ namespace ZombieOutbreak
             else cm.ReleaseCitizen(k);
         }
 
+        // 0.7.16：半径内最近的警察局（不管大小、类型，包括总局和监狱；废弃/倒塌的不算）
+        static ushort NearestPoliceStation(Vector3 pos, float radius)
+        {
+            var bm = Singleton<BuildingManager>.instance; var bs = bm.m_buildings.m_buffer;
+            float cell = BuildingManager.BUILDINGGRID_CELL_SIZE; int res = BuildingManager.BUILDINGGRID_RESOLUTION;
+            int x0 = Mathf.Max((int)((pos.x - radius) / cell + res / 2f), 0), x1 = Mathf.Min((int)((pos.x + radius) / cell + res / 2f), res - 1);
+            int z0 = Mathf.Max((int)((pos.z - radius) / cell + res / 2f), 0), z1 = Mathf.Min((int)((pos.z + radius) / cell + res / 2f), res - 1);
+            ushort best = 0; float bd = radius * radius;
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    ushort b = bm.m_buildingGrid[z * res + x]; int guard = 0;
+                    while (b != 0 && guard++ < 49152)
+                    {
+                        var info = bs[b].Info;
+                        if (info != null && info.m_buildingAI is PoliceStationAI
+                            && (bs[b].m_flags & (Building.Flags.Created | Building.Flags.Abandoned | Building.Flags.Collapsed)) == Building.Flags.Created)
+                        { float d2 = (bs[b].m_position - pos).sqrMagnitude; if (d2 < bd) { bd = d2; best = b; } }
+                        b = bs[b].m_nextGridBuilding;
+                    }
+                }
+            return best;
+        }
+
+        // 半径内最近的「有人往里躲」的警察局；楼没了（拆/塌）就从名单里去掉
+        static ushort NearestLure(Vector3 pos, float radius)
+        {
+            var bs = Singleton<BuildingManager>.instance.m_buildings.m_buffer; ushort best = 0; float bd = radius * radius; tmpLure.Clear();
+            foreach (var b in LureStations)
+            {
+                if ((bs[b].m_flags & (Building.Flags.Created | Building.Flags.Collapsed)) != Building.Flags.Created || !IsPolice(b)) { tmpLure.Add(b); continue; }
+                float d2 = (bs[b].m_position - pos).sqrMagnitude; if (d2 < bd) { bd = d2; best = b; }
+            }
+            foreach (var b in tmpLure) LureStations.Remove(b);
+            return best;
+        }
+
+        // 到警察局门口了吗：楼的半边长 + 10 米
+        static bool AtRefuge(ushort i)
+        {
+            ushort b = Refuge[i]; if (b == 0) return false;
+            var bs = Singleton<BuildingManager>.instance.m_buildings.m_buffer; var info = bs[b].Info;
+            float r = (info != null ? Mathf.Max(info.m_cellWidth, info.m_cellLength) * 4f : 16f) + 10f;
+            Vector3 d = Singleton<CitizenManager>.instance.m_instances.m_buffer[i].GetLastFramePosition() - bs[b].m_position; d.y = 0;
+            return d.sqrMagnitude < r * r;
+        }
+
+        // 走进警局 30 秒后核对：真在楼里 = 进门成功（破门时 InvadeBuilding 会咬到他们）；没在 = 原版没收（多半访客位满了）
+        static void RefugeAudit(uint frame)
+        {
+            if (refugeCheck.Count == 0) return;
+            var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer; tmpRef.Clear();
+            foreach (var kv in refugeCheck) if (frame >= kv.Value.Value) tmpRef.Add(kv.Key);
+            foreach (var k in tmpRef)
+            {
+                ushort b = refugeCheck[k].Key; refugeCheck.Remove(k);
+                ushort at = cits[k].GetBuildingByLocation();
+                bool inside = at == b && cits[k].CurrentLocation != Citizen.Location.Moving;
+                if (inside) RefugeIn++; else RefugeMiss++;
+                ZTrace.E("refuge_check", $"\"cit\":{k},\"station\":{b},\"inside\":{(inside ? "true" : "false")},\"loc\":\"{cits[k].CurrentLocation}\",\"at\":{at}");
+            }
+        }
+
         static void StartFlee(ushort i, uint k, Vector3 zombiePos, uint frame)
         {
             var insts = Singleton<CitizenManager>.instance.m_instances.m_buffer;
@@ -1207,7 +1316,10 @@ namespace ZombieOutbreak
                 insts[i].m_flags |= CitizenInstance.Flags.Panicking;
                 Fled++;
                 if (Fled % 5 == 1) Say(i, Pick(CivFlee), 1);
-                if (Settings.I.FleeScream && Fled % 10 == 1) Sound(0, insts[i].GetLastFramePosition());   // 0.5.5：默认不叫（0.5.1 每 4 个叫一次，连成「嘟哩哩哩」）
+                // 0.7.16：惊呼改成每人按几率掷一次，用真人录音（0.5.x 合成音连成「嘟哩哩哩」，已不用）
+                if (Roll(Settings.I.FleeShoutPct)) Sound(5, insts[i].GetLastFramePosition());
+                Refuge[i] = Settings.I.RefugeRadius > 0 ? NearestPoliceStation(insts[i].GetLastFramePosition(), Settings.I.RefugeRadius) : (ushort)0;
+                if (Refuge[i] != 0) { RefugeRuns++; LureStations.Add(Refuge[i]); }
             }
             // 逃跑方向：背对最近看到的丧尸（ChaseDest 对逃跑者存"威胁点"）
             ChaseDest[i] = zombiePos;
@@ -1235,10 +1347,11 @@ namespace ZombieOutbreak
         {
             var cm = Singleton<CitizenManager>.instance; var insts = cm.m_instances.m_buffer;
             clearInst.Clear();
-            foreach (var kv in fleeUntil) if (frame >= kv.Value) clearInst.Add(kv.Key);
+            RefugeAudit(frame);
+            foreach (var kv in fleeUntil) if (frame >= kv.Value || AtRefuge(kv.Key)) clearInst.Add(kv.Key);
             foreach (var i in clearInst)
             {
-                fleeUntil.Remove(i); fleeStart.Remove(i);
+                fleeUntil.Remove(i); fleeStart.Remove(i); ushort rf = Refuge[i]; Refuge[i] = 0;
                 if (InstState[i] != 3) continue;
                 InstState[i] = 0;
                 if ((insts[i].m_flags & CitizenInstance.Flags.Created) == 0 || insts[i].m_citizen != InstCitizen[i]) continue;
@@ -1249,6 +1362,13 @@ namespace ZombieOutbreak
                 uint kc = insts[i].m_citizen; var cz = cm.m_citizens.m_buffer;
                 ushort work = kc != 0 ? cz[kc].m_workBuilding : (ushort)0;
                 Rec wr; bool wounded = Recs.TryGetValue(kc, out wr) && wr.Wounded;
+                // 0.7.16：跑到警察局门口 → 交给原版走进去（警局的访客位 = 牢房容量，满了进不去；30 秒后核对，见 RefugeAudit）
+                if (rf != 0 && info != null && info.m_citizenAI != null && kc != 0
+                    && (Singleton<BuildingManager>.instance.m_buildings.m_buffer[rf].m_flags & (Building.Flags.Created | Building.Flags.Abandoned | Building.Flags.Collapsed)) == Building.Flags.Created)
+                {
+                    try { info.m_citizenAI.SetTarget(i, ref insts[i], rf); refugeCheck[kc] = new KeyValuePair<ushort, uint>(rf, frame + 1800); } catch { }
+                    continue;
+                }
                 if (Settings.I.ResumeCommute && work != 0 && insts[i].m_targetBuilding == work && !wounded && info != null && info.m_citizenAI != null)
                 {
                     try { info.m_citizenAI.SetTarget(i, ref insts[i], work); ResumedCommute++; } catch { }
@@ -1414,7 +1534,7 @@ namespace ZombieOutbreak
                     while (i != 0 && guard++ < 65536)
                     {
                         uint k = insts[i].m_citizen;
-                        if (k != 0 && k != self && cits[k].m_vehicle == 0 && !Recs.ContainsKey(k) && InstState[i] != 4 && !cits[k].Dead
+                        if (k != 0 && k != self && cits[k].m_vehicle == 0 && !Immune(k) && InstState[i] != 4 && !cits[k].Dead
                             && (insts[i].m_flags & CitizenInstance.Flags.InsideBuilding) == 0)
                         {
                             float d2 = (insts[i].GetLastFramePosition() - pos).sqrMagnitude;
@@ -1450,11 +1570,24 @@ namespace ZombieOutbreak
 
         static void TryInvade(uint c, ushort b, uint self, uint frame, Citizen[] cits)
         {
-            if (c == 0 || c == self || cits[c].Dead || Recs.ContainsKey(c)) return;
+            if (c == 0 || c == self || cits[c].Dead || Immune(c)) return;
             if (cits[c].GetBuildingByLocation() != b || cits[c].CurrentLocation == Citizen.Location.Moving) return;
             if (!Roll(Settings.I.InvadePct)) return;
             if (Roll(Settings.I.KillPct)) { cits[c].Sick = false; cits[c].Dead = true; Bitten++; }   // 楼里死亡 → 原版叫灵车
             else Infect(c, frame);
+        }
+
+        // 0.7.16：丧尸不碰的人 = 已经在册的感染者/丧尸；但「抓伤」的人过了冷却（escaped）还会被再抓（用户 2026-12-22）
+        static bool Immune(uint k)
+        {
+            Rec r; if (!Recs.TryGetValue(k, out r)) return false;
+            return !(r.Wounded && r.Stage == Infected);
+        }
+
+        static bool IsPolice(ushort b)
+        {
+            var info = Singleton<BuildingManager>.instance.m_buildings.m_buffer[b].Info;
+            return info != null && info.m_buildingAI is PoliceStationAI;
         }
 
         static bool IsHospital(ushort b)
@@ -1476,7 +1609,7 @@ namespace ZombieOutbreak
             return n;
         }
         static int P(uint c, ushort b, Citizen[] cits)
-            => c != 0 && !cits[c].Dead && !Recs.ContainsKey(c) && cits[c].CurrentLocation != Citizen.Location.Moving && cits[c].GetBuildingByLocation() == b ? 1 : 0;
+            => c != 0 && !cits[c].Dead && !Immune(c) && cits[c].CurrentLocation != Citizen.Location.Moving && cits[c].GetBuildingByLocation() == b ? 1 : 0;
 
         // 在 pos 周围 radius 内随机挑一栋里面有活人的楼（排除 except）
         static ushort FindBuildingWithPeople(Vector3 pos, float radius, ushort except)
@@ -1604,7 +1737,7 @@ namespace ZombieOutbreak
 
         internal static void Clear()
         {
-            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; RedAlert = false; lock (Cops) Cops.Clear(); }
+            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); noCrewUntil.Clear(); refugeCheck.Clear(); LureStations.Clear(); Array.Clear(Refuge, 0, Refuge.Length); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; RedAlert = false; lock (Cops) Cops.Clear(); }
         }
 
         // 存档：版本 1
@@ -1655,7 +1788,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.15\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.16\"");
             ZPanel.Create();
             try
             {
@@ -1905,6 +2038,8 @@ namespace ZombieOutbreak
                 {
                     Vector3 away = frameData.m_position - Z.ChaseDest[instanceID]; away.y = 0;
                     if (away.sqrMagnitude < 0.01f) away = frameData.m_rotation * Vector3.forward;
+                    ushort rfb = Z.Refuge[instanceID];   // 0.7.16：附近有警察局就往警局跑，不再只是背对丧尸
+                    if (rfb != 0) { Vector3 tb = Singleton<BuildingManager>.instance.m_buildings.m_buffer[rfb].m_position - frameData.m_position; tb.y = 0; if (tb.sqrMagnitude > 0.01f) away = tb; }
                     float sp = Z.FleeSpeed[instanceID] * Z.FleeFactor(instanceID, now) * Z.MetersPerFramePerSpeed * dt;
                     if (frameData.m_position.y - Singleton<TerrainManager>.instance.SampleDetailHeight(frameData.m_position) > 2f) return true;   // 桥上交还原版
                     Vector3 v = Vector3.zero; bool ok2 = false;
@@ -1981,7 +2116,7 @@ namespace ZombieOutbreak
             {
                 var p = new Vector3(d.x, d.y, d.z);
                 float age = fnow - (uint)d.w;
-                if (age < 150f) { float t = age / 150f; fx.DrawCircle(cameraInfo, new Color(1f, 1f, 1f, 0.9f * (1f - t)), p, 4f + 26f * t, p.y - 20f, p.y + 20f, false, true); }
+                // 0.7.16：死亡/破门的扩散白圈去掉（用户 2026-12-22），只留血迹
                 float bt = Mathf.Clamp01(age / 1800f);   // 血迹 30 秒淡出
                 fx.DrawCircle(cameraInfo, new Color(0.45f, 0f, 0f, 0.85f * (1f - bt)), p, 3.5f, p.y - 5f, p.y + 5f, false, true);
             }
@@ -1996,13 +2131,7 @@ namespace ZombieOutbreak
             }
             var ol = Z.OfficerList(); var blue = new Color(0.2f, 0.45f, 1f, 0.9f);
             foreach (var k in ol) { if ((insts[k].m_flags & CitizenInstance.Flags.Created) == 0) continue; Vector3 p = insts[k].GetSmoothPosition(k); fx.DrawCircle(cameraInfo, blue, p, Settings.I.RingSize * 0.6f, p.y - 20f, p.y + 20f, false, true); }
-            var wl = Z.WoundedInstances; var orange = new Color(1f, 0.55f, 0f, 0.9f);
-            for (int i = 0; i < wl.Length && i < 3000; i++)
-            {
-                ushort k = wl[i]; if ((insts[k].m_flags & CitizenInstance.Flags.Created) == 0) continue;
-                Vector3 p = insts[k].GetSmoothPosition(k);
-                fx.DrawCircle(cameraInfo, orange, p, Settings.I.RingSize * 0.8f, p.y - 20f, p.y + 20f, false, true);
-            }
+            // 0.7.16：抓伤者不再画橙圈（用户 2026-12-22）
             var bs = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
             var sg = Z.SiegedBuildings; var sc = new Color(0.9f, 0.3f, 0.9f, 0.55f);
             for (int i = 0; i < sg.Length && i < 2000; i++) { Vector3 p = bs[sg[i]].m_position; fx.DrawCircle(cameraInfo, sc, p, 24f, p.y - 40f, p.y + 60f, false, true); }
@@ -2152,7 +2281,7 @@ namespace ZombieOutbreak
             AddButton("全部治愈", 252, 160, () => Singleton<SimulationManager>.instance.AddAction(Z.CureAll), 78);
             legend = AddUIComponent<UILabel>(); legend.relativePosition = new Vector3(12, 198); legend.textScale = 0.7f;
             legend.autoSize = false; legend.wordWrap = true; legend.width = 316; legend.height = 96; legend.isInteractive = false;
-            legend.text = "（按住面板空白处可拖动）图例：黑色小人+红圈=丧尸　橙圈=抓伤者\n红线+闪圈=正在被抓　黄线=警察开枪\n紫圈=被丧尸围攻的楼　白圈=死亡/破门\n蓝色小人+蓝圈=警员：警车停下后警员持枪下车搜索、追击，打死正在咬人的丧尸能救人；警员也会被抓咬\n抓伤者会就近进楼等救护车\n深红点=血迹　「犯罪率过高」=丧尸报警";
+            legend.text = "（按住面板空白处可拖动）图例：黑色小人+红圈=丧尸\n红线+闪圈=正在被抓　黄线=警察开枪\n紫圈=被丧尸围攻的楼\n蓝色小人+蓝圈=警员：警车停下后警员持枪下车搜索、追击，打死正在咬人的丧尸能救人；警员也会被抓咬\n附近有警察局时，逃跑的人往警察局里躲；抓伤者会就近进楼等救护车\n深红点=血迹　「犯罪率过高」=丧尸报警";
             feedTitle = AddUIComponent<UILabel>(); var ft = feedTitle; ft.isInteractive = false; ft.text = "事件播报（点一条跳过去）"; ft.textScale = 0.8f; ft.relativePosition = new Vector3(12, 300); ft.isInteractive = false;
             for (int i = 0; i < 10; i++)
             {
@@ -2356,8 +2485,49 @@ namespace ZombieOutbreak
                     float boom = 0.7f * Mathf.Sin(2 * Mathf.PI * 55f * t) * Mathf.Exp(-t * 9f);
                     float te = t - 0.13f; float echo = te > 0 ? 0.35f * noise() * Mathf.Exp(-te * 14f) : 0f;
                     return crack + boom + echo; }) };
+            shouts = LoadShouts();
         }
-        readonly float[] nextByKind = new float[5];
+        // 0.7.16 惊呼：读 mod 目录 Sounds\*.wav（16 位 PCM），各文件统一拉到峰值 0.9；读不到就退回合成尖叫
+        AudioClip[] shouts;
+        static AudioClip[] LoadShouts()
+        {
+            var list = new List<AudioClip>(); string dir = null;
+            try
+            {
+                foreach (var p in ColossalFramework.Plugins.PluginManager.instance.GetPluginsInfo())
+                    if (p.userModInstance is Mod) { dir = Path.Combine(p.modPath, "Sounds"); break; }
+                if (dir != null && Directory.Exists(dir))
+                    foreach (var f in Directory.GetFiles(dir, "*.wav")) { var c = LoadWav(f); if (c != null) list.Add(c); else Debug.LogWarning("[Zombie] 惊呼音效读不了（要 16 位 PCM wav）: " + f); }
+            }
+            catch (Exception e) { Debug.LogWarning("[Zombie] 读惊呼音效失败: " + e.Message); }
+            Debug.Log($"[Zombie] 惊呼音效：{dir} 读到 {list.Count} 个");
+            return list.ToArray();
+        }
+        internal static AudioClip LoadWav(string path)
+        {
+            byte[] b = File.ReadAllBytes(path);
+            if (b.Length < 44 || Encoding.ASCII.GetString(b, 0, 4) != "RIFF" || Encoding.ASCII.GetString(b, 8, 4) != "WAVE") return null;
+            int ch = 0, rate = 0, bits = 0, fmt = 0, pos = 12, dataAt = -1, dataLen = 0;
+            while (pos + 8 <= b.Length)
+            {
+                string id = Encoding.ASCII.GetString(b, pos, 4); int len = BitConverter.ToInt32(b, pos + 4);
+                if (id == "fmt ") { fmt = (ushort)BitConverter.ToInt16(b, pos + 8); ch = BitConverter.ToInt16(b, pos + 10); rate = BitConverter.ToInt32(b, pos + 12); bits = BitConverter.ToInt16(b, pos + 22); }
+                else if (id == "data") { dataAt = pos + 8; dataLen = Math.Min(len, b.Length - dataAt); break; }
+                if (len < 0) return null;
+                pos += 8 + len + (len & 1);
+            }
+            if (dataAt < 0 || (fmt != 1 && fmt != 0xFFFE) || bits != 16 || ch < 1 || rate <= 0) return null;
+            int frames = dataLen / (2 * ch); if (frames <= 0) return null;
+            var d = new float[frames]; float peak = 0.001f;
+            for (int i = 0; i < frames; i++)
+            {
+                float v = 0; for (int c = 0; c < ch; c++) v += BitConverter.ToInt16(b, dataAt + (i * ch + c) * 2) / 32768f;
+                v /= ch; d[i] = v; if (Mathf.Abs(v) > peak) peak = Mathf.Abs(v);
+            }
+            float g = 0.9f / peak; for (int i = 0; i < frames; i++) d[i] *= g;
+            var clip = AudioClip.Create(Path.GetFileNameWithoutExtension(path), frames, 1, rate, false); clip.SetData(d, 0); return clip;
+        }
+        readonly float[] nextByKind = new float[6];
         AudioSource[] pool; int poolIdx;
         void PlaySounds()
         {
@@ -2370,7 +2540,7 @@ namespace ZombieOutbreak
             Vector3 focus = cc != null ? cc.m_currentPosition : cam.transform.position;
             float zoom = cc != null ? cc.m_currentSize : 500f;
             float radius = Mathf.Clamp(zoom * Settings.I.SoundZoom, 40f, Settings.I.SoundDistance);
-            bool[] played = new bool[5];
+            bool[] played = new bool[6];
             foreach (var e in q)
             {
                 if (played[e.Kind]) continue;   // 同一帧同类只响一次
@@ -2384,8 +2554,10 @@ namespace ZombieOutbreak
                 if (vol < 0.02f) continue;
                 var a = pool[poolIdx++ % pool.Length];
                 a.panStereo = sp.z > 0 ? Mathf.Clamp((sp.x / Screen.width - 0.5f) * 1.6f, -0.8f, 0.8f) : 0f;   // 屏幕左边的声音从左声道出
-                a.PlayOneShot(clips[e.Kind], vol); played[e.Kind] = true;
-                nextByKind[e.Kind] = Time.realtimeSinceStartup + (e.Kind == 1 || e.Kind == 4 ? 0.2f : e.Kind == 2 ? 1f : Settings.I.ScreamGap);
+                AudioClip clip = e.Kind == 5 ? (shouts != null && shouts.Length > 0 ? shouts[UnityEngine.Random.Range(0, shouts.Length)] : clips[0]) : clips[e.Kind];
+                a.pitch = e.Kind == 5 ? UnityEngine.Random.Range(0.9f, 1.12f) : 1f;   // 惊呼每次音高略不同，听起来不像同一个人
+                a.PlayOneShot(clip, vol); played[e.Kind] = true;
+                nextByKind[e.Kind] = Time.realtimeSinceStartup + (e.Kind == 1 || e.Kind == 4 ? 0.2f : e.Kind == 2 ? 1f : e.Kind == 5 ? Settings.I.FleeShoutGap : Settings.I.ScreamGap);
             }
         }
 
@@ -2463,11 +2635,8 @@ namespace ZombieOutbreak
                 ushort[] down; try { down = new List<ushort>(Z.CopDownUntil.Keys).ToArray(); } catch { down = new ushort[0]; }
                 foreach (var v in down) Tag(vbuf[v].GetSmoothPosition(v) + Vector3.up * 6f, "警员被丧尸咬了！", new Color(1f, 0.3f, 0.3f), cam, view, ratio, camPos);
                 if (Settings.I.LabelOfficers) foreach (var of in Z.OfficerList()) Tag(insts[of].GetSmoothPosition(of) + Vector3.up * 3f, "警员", new Color(0.55f, 0.75f, 1f), cam, view, ratio, camPos);
-                foreach (var cp in Z.EngagedCarPos) Tag(cp + Vector3.up * 6f, "警车停车交火", new Color(0.5f, 0.75f, 1f), cam, view, ratio, camPos);
-                foreach (var c in Z.CorpseList()) Tag(insts[c].GetSmoothPosition(c) + Vector3.up * 3f, "死亡", new Color(1f, 0.3f, 0.3f), cam, view, ratio, camPos);
-                if (Settings.I.LabelFlee) foreach (var fl in Z.FleeList()) Tag(insts[fl].GetSmoothPosition(fl) + Vector3.up * 3f, "逃跑！", new Color(1f, 1f, 0.4f), cam, view, ratio, camPos);
-                foreach (var w in Z.WoundedInstances) Tag(insts[w].GetSmoothPosition(w) + Vector3.up * 3f, "抓伤·需送医", new Color(1f, 0.75f, 0.3f), cam, view, ratio, camPos);
-            }
+                    foreach (var c in Z.CorpseList()) Tag(insts[c].GetSmoothPosition(c) + Vector3.up * 3f, "死亡", new Color(1f, 0.3f, 0.3f), cam, view, ratio, camPos);
+                    }
             for (int i = used; i < tags.Count; i++) if (tags[i].isVisible) tags[i].isVisible = false;
             if (cam != null && view != null) UpdateBubbles(cam, view, view.fixedHeight / (float)Screen.height, cam.transform.position);
         }

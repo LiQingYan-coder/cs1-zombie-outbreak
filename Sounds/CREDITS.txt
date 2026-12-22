@@ -1,0 +1,9 @@
+Sounds used for the flee shout (0.7.16). All from Wikimedia Commons.
+逃跑惊呼用的录音，均来自 Wikimedia Commons。可以往这个目录里加自己的 16 位 PCM .wav，游戏读档时全部读取。
+
+scream_sardin.wav: "Cri Wilhelm (Joseph SARDIN).wav" by Joseph SARDIN, license CC0, https://commons.wikimedia.org/wiki/File:Cri_Wilhelm_(Joseph_SARDIN).wav
+scream_rpi_c.wav: "Scream-c.wav" by Raspberry Pi Foundation, Andy Oakley, license CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Scream-c.wav
+scream_rpi_d.wav: "Scream-d.wav" by Raspberry Pi Foundation, Andy Oakley, license CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Scream-d.wav
+scream_rpi_e.wav: "Scream-e.wav" by Raspberry Pi Foundation, Andy Oakley, license CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Scream-e.wav
+
+CC BY-SA 4.0 files (scream_rpi_*): (c) Raspberry Pi Foundation / Andy Oakley, https://creativecommons.org/licenses/by-sa/4.0/ . Unmodified.
