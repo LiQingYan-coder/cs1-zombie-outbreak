@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.17";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.18";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -133,6 +133,7 @@ namespace ZombieOutbreak
             UIx.Slider(adv, "丢失目标后继续搜索多久才收队（模拟帧，60≈1秒）", 120f, 3600f, 60f, s.SearchFrames, v => { s.SearchFrames = v; Settings.Save(); });
             UIx.Slider(adv, "收队离开后多久内不再为远处丧尸停车（模拟帧）", 0f, 6000f, 100f, s.LeaveCooldown, v => { s.LeaveCooldown = v; Settings.Save(); });
             UIx.Slider(adv, "每辆警车下车的警员人数", 1f, 4f, 1f, s.OfficersPerCar, v => { s.OfficersPerCar = v; Settings.Save(); });
+            UIx.Check(adv, "警车自带警员（警局在岗的人不够时，用车上的警员补齐，同原版出警；关掉 = 只派警局在岗的人）", s.CarCrew, b => { s.CarCrew = b; Settings.Save(); });
             UIx.Slider(adv, "警员开枪的射程（米，手枪）", 5f, 40f, 1f, s.ShootDist, v => { s.ShootDist = v; Settings.Save(); });
             UIx.Slider(adv, "警员步行速度（丧尸默认 0.6）", 0.4f, 1.6f, 0.05f, s.OfficerSpeed, v => { s.OfficerSpeed = v; Settings.Save(); });
             UIx.Slider(adv, "警察局楼顶开枪射程（米）", 0f, 150f, 5f, s.StationRange, v => { s.StationRange = v; Settings.Save(); });
@@ -178,6 +179,7 @@ namespace ZombieOutbreak
         public float PoliceAmmo = 20f, PoliceHitPct = 70f, PoliceRange = 50f, RingSize = 4f, AimFrames = 90f, ShotFrames = 40f, EngageMaxFrames = 3600f;
         public bool CallAmbulance = true;
         public bool ResumeCommute = true;   // 0.7.12
+        public bool CarCrew = true;   // 0.7.18 警车自带警员
         public float ShootDist = 18f, OfficerSpeed = 0.9f, StationRange = 40f, OfficersPerCar = 2f, BubbleSeconds = 2.5f, BubbleMax = 30f;
         public bool Bubbles = true, CivBubbles = true, LabelOfficers = false;
         public float HitLv1 = 30f, HitLv2 = 50f, HitLv3 = 75f, KillsLv2 = 10f, KillsLv3 = 25f, RifleRange = 35f, ShotJitter = 20f;
@@ -691,7 +693,7 @@ namespace ZombieOutbreak
                 if (Recs.Count > 0 && frame >= nextDiag)
                 {
                     nextDiag = frame + 1200;
-                    Debug.Log($"[Zombie] 诊断：逃向警局 {RefugeRuns}（进门 {RefugeIn}/没进去 {RefugeMiss}），丧尸奔向警局 {LureTrips} 次，警局被攻破 {PoliceBreaches} 次，记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}，跑完继续上班 {ResumedCommute}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
+                    Debug.Log($"[Zombie] 诊断：随车警员 {TempCrewMade}，逃向警局 {RefugeRuns}（进门 {RefugeIn}/没进去 {RefugeMiss}），丧尸奔向警局 {LureTrips} 次，警局被攻破 {PoliceBreaches} 次，记录 {Recs.Count}，街上丧尸 {tmpInst.Count}，在楼里 {dIn}，在车上 {dVeh}，无实体 {dNone}，有丧尸的楼 {tmpBld.Count}，叠加层已绘制 {OverlayCalls} 次，抓住 {Grabs}（咬死 {GrabKills}/尸变 {GrabTurns}/挣脱 {GrabEscapes}），破门 {Breaches}，围攻中的楼 {tmpSiege.Count}，摔倒 {Falls}，救下 {Rescued}，丢掉自行车 {Dismounts}，抓伤 {Wounded}，救治成功 {Treated}，逃跑 {Fled}（在逃 {fleeUntil.Count}，跑完继续上班 {ResumedCommute}），尸体 {Corpses}，报警 {Reports}，开枪 {Shots}，击毙 {Killed}，警员殉职 {CopsKilled}/尸变 {CopsTurned}，速度标定 {MetersPerFramePerSpeed:0.0000} 米/帧/步速{(Calibrated ? "" : "（未标定，用默认）")}");
                 }
 
                 // 惊慌到期复原
@@ -793,7 +795,7 @@ namespace ZombieOutbreak
                     if (!SpawnCrew(v, vs, vp, frame))
                     {
                         var vid = InstanceID.Empty; vid.Vehicle = v;
-                        Log("警局里没有在岗警员可下车，警车离开", vp, EvGray, vid);
+                        Log(Settings.I.CarCrew ? "警车派不出警员（城市人口已到上限），警车离开" : "警局里没有在岗警员可下车，警车离开", vp, EvGray, vid);
                         ZTrace.E("deploy_fail", $"\"car\":{v},\"station\":{vs[v].m_sourceBuilding},{CrewStats(vs[v].m_sourceBuilding)}");   // 0.7.16 加在编人数分布：查「为什么派不出人」
                         Leave(v, frame, "无人可派"); noCrewUntil[v] = frame + (uint)Mathf.Max(3600f, Settings.I.LeaveCooldown * 3f); try { ai.SetTarget(v, ref vs[v], 0); } catch { }
                     }
@@ -1020,6 +1022,14 @@ namespace ZombieOutbreak
                         if (picks.Count < want && c != 0 && !cits[c].Dead && !Recs.ContainsKey(c) && cits[c].m_workBuilding == st && cits[c].CurrentLocation == Citizen.Location.Work && cits[c].m_instance == 0 && cits[c].m_vehicle == 0 && !picks.Contains(c)) picks.Add(c);
                 u = units[u].m_nextUnit;
             }
+            int need = Settings.I.CarCrew ? want - picks.Count : 0;
+            for (int t = 0; t < need; t++)
+            {
+                var g = rnd.Int32(2u) == 0 ? Citizen.Gender.Male : Citizen.Gender.Female;
+                var ginfo = cm.GetGroupCitizenInfo(ref rnd, ItemClass.Service.PoliceDepartment, g, Citizen.SubCulture.Generic, Citizen.AgePhase.Adult0);
+                uint nk; if (ginfo == null || !cm.CreateCitizen(out nk, 90, rnd.Int32(256u), ref rnd, ginfo.m_gender)) break;
+                TempCrew[nk] = ginfo; picks.Add(nk); TempCrewMade++;
+            }
             if (picks.Count == 0) return false;
             Vector3 face = FaceOf(v); if (face == Vector3.zero) face = Vector3.forward;
             Vector3 along = Vector3.Cross(Vector3.up, face);   // 车横过来后，车身方向
@@ -1027,8 +1037,9 @@ namespace ZombieOutbreak
             for (int n = 0; n < picks.Count; n++)
             {
                 uint k = picks[n];
-                var info = cits[k].GetCitizenInfo(k); if (info == null) continue;
-                ushort o; if (!cm.CreateCitizenInstance(out o, ref rnd, info, k)) continue;
+                CitizenInfo info; if (!TempCrew.TryGetValue(k, out info)) info = cits[k].GetCitizenInfo(k);
+                if (info == null) { DropTemp(k); continue; }
+                ushort o; if (!cm.CreateCitizenInstance(out o, ref rnd, info, k)) { DropTemp(k); continue; }
                 cits[k].m_instance = o; cits[k].CurrentLocation = Citizen.Location.Moving;
                 float offs = (n - (picks.Count - 1) / 2f) * 1.6f;
                 Vector3 p = vp - face * 2.6f + along * offs;           // 车后 2.6 米，沿车身排开
@@ -1073,12 +1084,23 @@ namespace ZombieOutbreak
                 {
                     InstState[o] = 0;
                     cm.ReleaseCitizenInstance(o);
-                    if (k != 0 && !cits[k].Dead) cits[k].CurrentLocation = Citizen.Location.Work;
+                    if (TempCrew.ContainsKey(k)) { Cop tc; lock (Cops) if (Cops.TryGetValue(k, out tc) && tc.Gone == null) tc.Gone = "随车警员，已随车离开"; DropTemp(k); }
+                    else if (k != 0 && !cits[k].Dead) cits[k].CurrentLocation = Citizen.Location.Work;
                 }
             }
         }
 
         static void ClearCar(ushort v) { if (!carOfficers.ContainsKey(v)) ResetCar(v); }
+
+        // 随车警员（原版同款现造的警察市民）：收队/造失败时释放，免得留下没家没工作的人
+        internal static readonly Dictionary<uint, CitizenInfo> TempCrew = new Dictionary<uint, CitizenInfo>();
+        internal static int TempCrewMade;
+        static void DropTemp(uint k)
+        {
+            if (k == 0 || !TempCrew.Remove(k)) return;
+            var cits = Singleton<CitizenManager>.instance.m_citizens.m_buffer;
+            if (!cits[k].Dead && !Recs.ContainsKey(k)) Singleton<CitizenManager>.instance.ReleaseCitizen(k);
+        }
 
 
         static bool NearestCar(Vector3 pos, float radius, out Vector3 best)
@@ -1738,7 +1760,7 @@ namespace ZombieOutbreak
 
         internal static void Clear()
         {
-            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); noCrewUntil.Clear(); refugeCheck.Clear(); LureStations.Clear(); Array.Clear(Refuge, 0, Refuge.Length); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; RedAlert = false; lock (Cops) Cops.Clear(); }
+            lock (Lock) { Array.Clear(InstState, 0, InstState.Length); grabUntil.Clear(); grabbedBy.Clear(); prevInst.Clear(); escaped.Clear(); ammo.Clear(); shotCd.Clear(); reportCd.Clear(); Array.Clear(FallUntil, 0, FallUntil.Length); Array.Clear(Engaged, 0, Engaged.Length); engTarget.Clear(); engStart.Clear(); carOfficers.Clear(); carFace.Clear(); leftUntil.Clear(); leftAt.Clear(); noCrewUntil.Clear(); refugeCheck.Clear(); LureStations.Clear(); TempCrew.Clear(); Array.Clear(Refuge, 0, Refuge.Length); lastSeen.Clear(); lastSeenAt.Clear(); snapAt.Clear(); copBiteCd.Clear(); CopDownUntil.Clear(); EngagedCarPos = new Vector3[0]; fleeUntil.Clear(); fleeStart.Clear(); corpseUntil.Clear(); ReportedUntil.Clear(); ReportedBuildings = new ushort[0]; lock (Bubbles) Bubbles.Clear(); lock (Events) Events.Clear(); lock (ShotList) ShotList.Clear(); invadeCd.Clear(); DeathMarks.Clear(); Recs.Clear(); panicUntil.Clear(); ZombieInstances = new ushort[0]; TotalInfected = Cured = Killed = Decayed = Turned = Bitten = Wounded = Treated = 0; RedAlert = false; lock (Cops) Cops.Clear(); }
         }
 
         // 存档：版本 1
@@ -1789,7 +1811,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.17\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.18\"");
             ZPanel.Create();
             try
             {
