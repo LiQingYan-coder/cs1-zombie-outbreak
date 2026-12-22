@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.16";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.17";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -95,7 +95,7 @@ namespace ZombieOutbreak
             UIx.Slider(core, "附近有警察局时，逃跑的人往警察局跑（范围，米；0=关）", 0f, 1000f, 25f, s.RefugeRadius, v => { s.RefugeRadius = v; Settings.Save(); });
             UIx.Slider(core, "丧尸换目标时追去「有人躲进去的警察局」的几率 %", 0f, 100f, 5f, s.LurePct, v => { s.LurePct = v; Settings.Save(); });
             UIx.Slider(core, "丧尸能察觉到有人躲进警察局的距离（米）", 100f, 3000f, 50f, s.LureRadius, v => { s.LureRadius = v; Settings.Save(); });
-            UIx.Slider(core, "抓伤逃脱后多久又会被丧尸抓（模拟帧，60≈1秒）", 600f, 12000f, 300f, s.WoundRegrabFrames, v => { s.WoundRegrabFrames = v; Settings.Save(); });
+            UIx.Slider(core, "抓伤逃脱后多久又会被丧尸抓（模拟帧，60≈1秒；默认 300=5 秒）", 0f, 3600f, 30f, s.WoundRegrabFrames, v => { s.WoundRegrabFrames = v; Settings.Save(); });
             UIx.Check(core, "对话气泡（警员喊话、路人呼救、丧尸低吼）", s.Bubbles, b => { s.Bubbles = b; Settings.Save(); });
             UIx.Check(core, "头顶显示文字提示（围攻中/被抓/死亡/已报警）", s.ShowLabels, b => { s.ShowLabels = b; Settings.Save(); });
             UIx.Check(core, "显示全部高级选项（勾上后重新打开这个设置页才会出现）", s.ShowAdvanced, b => { s.ShowAdvanced = b; Settings.Save(); });
@@ -190,7 +190,7 @@ namespace ZombieOutbreak
         public float PanelX = 80f, PanelY = 120f, PanelW = 340f, PanelH = 600f;
         public float Volume = 0.6f, SoundDistance = 400f, ScreamGap = 3f, SoundZoom = 0.5f;
         public bool SoundOnScreen = true;
-        public float FleeShoutPct = 15f, FleeShoutGap = 0.6f, RefugeRadius = 300f, LurePct = 70f, LureRadius = 800f, WoundRegrabFrames = 1800f;   // 0.7.16 惊呼几率 / 惊呼间隔 / 逃向警局范围
+        public float FleeShoutPct = 15f, FleeShoutGap = 0.6f, RefugeRadius = 300f, LurePct = 70f, LureRadius = 800f, WoundRegrabFrames = 300f;   // 0.7.17：5 秒（用户 12-22）   // 0.7.16 惊呼几率 / 惊呼间隔 / 逃向警局范围
         public float LabelMax = 40f, LabelDistance = 700f;
         public float BreachPct = 4f, AttentionFrames = 900f, HordePct = 45f, HordeRadius = 80f;
         public float FleeMax = 500f, CorpseSeconds = 15f;
@@ -206,7 +206,7 @@ namespace ZombieOutbreak
             catch (Exception e) { Debug.LogWarning("[Zombie] 读设置失败，用默认值: " + e.Message); I = new Settings(); }
             Migrate();
         }
-        const int CurrentVersion = 8;
+        const int CurrentVersion = 9;
         // 改了默认值时在这里登记「旧默认 → 新默认」：用户没动过（还等于旧默认）的才换，动过的保留
         static void Migrate()
         {
@@ -218,6 +218,7 @@ namespace ZombieOutbreak
             M(ref s.EngageMaxFrames, 1500f, 3600f, "最长交火");
             M(ref s.GrabKillPct, 40f, 25f, "咬死比例");
             M(ref s.GrabTurnPct, 50f, 25f, "尸变比例");
+            M(ref s.WoundRegrabFrames, 1800f, 300f, "抓伤后再被抓的冷却");
             s.SettingsVersion = CurrentVersion; Save();
         }
         public static void Save()
@@ -1150,7 +1151,7 @@ namespace ZombieOutbreak
                 int roll = rnd.Int32(100u);
                 if (roll < Settings.I.GrabKillPct) { Log($"{CName(k)} 被丧尸咬死", pos, EvRed); Sound(3, pos); KillOnStreet(k, prey, pos, frame); Rec wd; if (Recs.TryGetValue(k, out wd) && wd.Stage == Infected) Recs.Remove(k); GrabKills++; Bitten++; }
                 else if (roll < Settings.I.GrabKillPct + Settings.I.GrabTurnPct) { Log($"{CName(k)} 被咬后当场变成丧尸", pos, EvRed); MakeZombie(k, frame); GrabTurns++; lock (DeathMarks) DeathMarks.Add(new Vector4(pos.x, pos.y, pos.z, frame)); }
-                else { if (GrabWasOfficer[prey]) ZTrace.E("officer_wounded", $"\"off\":{prey}"); Log($"{CName(k)} 被抓伤后挣脱逃走，急需送医", pos, EvOrange); Wound(k, frame); escaped[k] = frame + (uint)Mathf.Max(600f, Settings.I.WoundRegrabFrames); GrabEscapes++; }
+                else { if (GrabWasOfficer[prey]) ZTrace.E("officer_wounded", $"\"off\":{prey}"); Log($"{CName(k)} 被抓伤后挣脱逃走，急需送医", pos, EvOrange); Wound(k, frame); escaped[k] = frame + (uint)Mathf.Max(0f, Settings.I.WoundRegrabFrames); GrabEscapes++; }
             }
         }
 
@@ -1788,7 +1789,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.16\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.17\"");
             ZPanel.Create();
             try
             {
