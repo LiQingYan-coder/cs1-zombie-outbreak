@@ -7,7 +7,7 @@
 
 ## English
 
-**Zombie Outbreak 0.7.18** — A zombie outbreak simulation: slow zombies chase and grab citizens, police cars stop and officers fight on foot, the wounded wait for ambulances.
+**Zombie Outbreak 0.7.19** — A zombie outbreak simulation: slow zombies chase and grab citizens, police cars stop and officers fight on foot, the wounded wait for ambulances.
 
 ### 1. Features
 
@@ -37,7 +37,7 @@ Report issues with the game's `output_log.txt`; the mod logs with its own prefix
 
 ## 中文
 
-**丧尸爆发 0.7.18**：丧尸爆发模拟：慢速丧尸追人抓人，警车停车、警员下车持枪作战，抓伤的人等救护车。
+**丧尸爆发 0.7.19**：丧尸爆发模拟：慢速丧尸追人抓人，警车停车、警员下车持枪作战，抓伤的人等救护车。
 
 ### 一、功能
 
