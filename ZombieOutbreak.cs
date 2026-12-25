@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.18";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.19";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -227,6 +227,7 @@ namespace ZombieOutbreak
         {
             try { using (var w = new StreamWriter(FilePath)) new XmlSerializer(typeof(Settings)).Serialize(w, I); }
             catch (Exception e) { Debug.LogWarning("[Zombie] 存设置失败: " + e.Message); }
+            ZTrace.SnapSettings(true);
         }
     }
 
@@ -248,12 +249,66 @@ namespace ZombieOutbreak
                     var dir = Path.Combine(DataLocation.localApplicationData, "ZombieTrace"); Directory.CreateDirectory(dir);
                     FilePath = Path.Combine(dir, "trace_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".jsonl");
                     w = new StreamWriter(FilePath, false, new UTF8Encoding(false));
-                    Debug.Log("[Zombie] 行为追踪日志：" + FilePath);
+                    lastFlushTicks = DateTime.UtcNow.Ticks;
                 }
                 catch (Exception e) { Debug.LogWarning("[Zombie] 追踪日志打不开: " + e.Message); w = null; }
             }
+            // 0.7.19（用户 2026-12-25「维护一个 log，记录所有 mod 的行为」）：mod 自己的 [Zombie] 游戏日志行和
+            // 栈里带 ZombieOutbreak 的异常也抄一份进追踪日志。output_log.txt 每次启动游戏都会被覆盖，这里不会。
+            try { Application.logMessageReceivedThreaded -= OnUnityLog; Application.logMessageReceivedThreaded += OnUnityLog; } catch { }
+            Debug.Log("[Zombie] 行为追踪日志：" + FilePath);
+            SnapSettings(false);
         }
-        public static void Close() { lock (L) { try { if (w != null) { w.Flush(); w.Close(); } } catch { } w = null; } }
+        public static void Close()
+        {
+            try { Application.logMessageReceivedThreaded -= OnUnityLog; } catch { }
+            lock (L) { try { if (w != null) { w.Flush(); w.Close(); } } catch { } w = null; }
+        }
+        static void OnUnityLog(string msg, string stack, LogType type)
+        {
+            try
+            {
+                if (w == null || msg == null) return;
+                bool ours = msg.StartsWith("[Zombie]");
+                bool crash = (type == LogType.Exception || type == LogType.Error) && stack != null && stack.Contains("ZombieOutbreak");
+                if (!ours && !crash) return;
+                string lv = type == LogType.Log ? "info" : type == LogType.Warning ? "warn" : "error";
+                string m = msg.Length > 4000 ? msg.Substring(0, 4000) : msg;
+                string st = (type == LogType.Log || stack == null) ? "" : ",\"stack\":" + S(stack.Length > 2000 ? stack.Substring(0, 2000) : stack);
+                E("log", "\"lv\":\"" + lv + "\",\"msg\":" + S(m) + st);
+            }
+            catch { }
+        }
+        // 暂停时模拟帧不动，按帧刷新会让暂停期间点的按钮一直卡在缓冲里；主线程每 2 秒真实时间刷一次
+        static long lastFlushTicks;
+        public static void FlushIfDue()
+        {
+            long now = DateTime.UtcNow.Ticks; if (now - lastFlushTicks < 2 * TimeSpan.TicksPerSecond) return;
+            lastFlushTicks = now; lock (L) { try { if (w != null) w.Flush(); } catch { } }
+        }
+        // 设置改动：每次存设置时和上一份比，记下改了哪几项（面板位置/大小/折叠不记，拖面板会刷屏）
+        static readonly Dictionary<string, string> lastSettings = new Dictionary<string, string>();
+        public static void SnapSettings(bool diff)
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                foreach (var fi in typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (fi.Name.StartsWith("Panel")) continue;
+                    object v = fi.GetValue(Settings.I);
+                    string s = v is float ? ((float)v).ToString("0.###", CI) : v is bool ? ((bool)v ? "true" : "false") : Convert.ToString(v, CI);
+                    string old;
+                    if (diff && lastSettings.TryGetValue(fi.Name, out old) && old != s)
+                        sb.Append(sb.Length > 0 ? "," : "").Append("{\"k\":\"" + fi.Name + "\",\"from\":" + S(old) + ",\"to\":" + S(s) + "}");
+                    if (!diff) sb.Append(sb.Length > 0 ? "," : "").Append("\"" + fi.Name + "\":" + S(s));
+                    lastSettings[fi.Name] = s;
+                }
+                if (!diff) E("settings", "\"all\":{" + sb + "}");
+                else if (sb.Length > 0) E("setting_change", "\"changes\":[" + sb + "]");
+            }
+            catch { }
+        }
         public static void E(string evt, string fields = "")
         {
             if (w == null || !Settings.I.Trace) return;
@@ -273,7 +328,17 @@ namespace ZombieOutbreak
         }
         public static string P(Vector3 p) => "[" + p.x.ToString("0.0", CI) + "," + p.z.ToString("0.0", CI) + "]";
         public static string N(float v) => v.ToString("0.0", CI);
-        public static string S(string v) => "\"" + (v ?? "").Replace("\\", "/").Replace("\"", "'") + "\"";
+        public static string S(string v)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char ch in v ?? "")
+            {
+                if (ch == '"') sb.Append("\\\""); else if (ch == '\\') sb.Append("\\\\");
+                else if (ch == '\n') sb.Append("\\n"); else if (ch == '\r') sb.Append("\\r"); else if (ch == '\t') sb.Append("\\t");
+                else if (ch < ' ') sb.Append("\\u").Append(((int)ch).ToString("x4")); else sb.Append(ch);
+            }
+            return sb.Append('"').ToString();
+        }
     }
 
     // ---------------- 疫情状态与模拟 ----------------
@@ -371,7 +436,7 @@ namespace ZombieOutbreak
         internal static readonly Dictionary<ushort, uint> CopDownUntil = new Dictionary<ushort, uint>();   // 警员遇袭的车 → 头顶提示到期帧
         static readonly Dictionary<ushort, uint> reportCd = new Dictionary<ushort, uint>();
         static readonly List<ushort> tmpBld = new List<ushort>();
-        static uint nextDiag; public static int OverlayCalls;
+        static uint nextDiag, nextBeat; public static int OverlayCalls;
         public static int Bitten;
         public static int TotalInfected, Cured, Killed, Decayed, Turned;
         // 0.7.11 红色警报（替换原「封城」按钮，用户 2026-12-20）：开着时城市服务员工不分班次全员到岗、到了就留岗；
@@ -427,6 +492,9 @@ namespace ZombieOutbreak
             string when;
             try { when = Singleton<SimulationManager>.instance.m_currentGameTime.ToString("HH:mm"); } catch { when = ""; }
             lock (Events) { Events.Add(new Ev { Text = text, Pos = pos, When = when, Col = col, Id = id }); if (Events.Count > 60) Events.RemoveAt(0); }
+            // 0.7.19：面板上的事件播报只留最近 60 条，这里每条都落进追踪日志
+            string kind = col == EvRed ? "red" : col == EvOrange ? "orange" : col == EvBlue ? "blue" : col == EvGreen ? "green" : col == EvGray ? "gray" : "other";
+            ZTrace.E("ev", "\"text\":" + ZTrace.S(text) + ",\"pos\":" + ZTrace.P(pos) + ",\"col\":\"" + kind + "\"" + (id.IsEmpty ? "" : ",\"id\":\"" + id.Type + ":" + id.Index + "\""));
         }
         static string CName(uint k) { try { return Singleton<CitizenManager>.instance.GetCitizenName(k) ?? "市民"; } catch { return "市民"; } }
         static string BName(ushort b)
@@ -690,6 +758,8 @@ namespace ZombieOutbreak
                     ReportedBuildings = new List<ushort>(ReportedUntil.Keys).ToArray();
                 }
                 ZombieBuildings = tmpBld.ToArray();
+                // 0.7.19：没疫情时也每 3600 帧（常速约 1 分钟）记一行心跳，事后能看出这段时间 mod 在跑、城里什么状态
+                if (frame >= nextBeat || nextBeat - frame > 7200) { nextBeat = frame + 3600; ZTrace.E("heartbeat", $"\"recs\":{Recs.Count},\"street\":{tmpInst.Count},\"bld\":{tmpBld.Count},\"red_alert\":{(RedAlert ? "true" : "false")},\"summary\":{ZTrace.S(Summary())}"); }
                 if (Recs.Count > 0 && frame >= nextDiag)
                 {
                     nextDiag = frame + 1200;
@@ -1811,7 +1881,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.18\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.19\",\"mode\":\"" + mode + "\",\"game\":\"" + BuildConfig.applicationVersion + "\"");
             ZPanel.Create();
             try
             {
@@ -1839,6 +1909,7 @@ namespace ZombieOutbreak
         public override void OnUpdate(float realTimeDelta, float simulationTimeDelta)
         {
             if (!Z.Loaded) return;
+            ZTrace.FlushIfDue();
             try { ZExp.Update(); } catch (Exception e) { Debug.LogWarning("[Zombie] 实验: " + e.Message); }
             bool mod = (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
             if (!mod) return;
