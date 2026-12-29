@@ -68,7 +68,7 @@ namespace ZombieOutbreak
 
     public class Mod : IUserMod
     {
-        public string Name => "Zombie Outbreak 丧尸爆发 0.7.19";
+        public string Name => "Zombie Outbreak 丧尸爆发 0.7.20";
         public string Description => "丧尸咬人传染、闯楼、警察击毙、医院治疗。Ctrl+Shift+Z 开面板，Ctrl+Shift+S 在镜头处爆发。";
 
         public void OnEnabled() { Settings.Load(); HarmonyHelper.DoOnHarmonyReady(Patches.Apply); }
@@ -1881,7 +1881,7 @@ namespace ZombieOutbreak
         {
             if (mode != LoadMode.LoadGame && mode != LoadMode.NewGame && mode != LoadMode.NewGameFromScenario) return;
             Z.Loaded = true;
-            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.19\",\"mode\":\"" + mode + "\",\"game\":\"" + BuildConfig.applicationVersion + "\"");
+            ZTrace.Open(); ZTrace.E("session_start", "\"version\":\"0.7.20\",\"mode\":\"" + mode + "\",\"game\":\"" + BuildConfig.applicationVersion + "\"");
             ZPanel.Create();
             try
             {
@@ -2313,7 +2313,7 @@ namespace ZombieOutbreak
     public class ZPanel : UIPanel
     {
         static ZPanel inst;
-        UILabel label, legend; UIButton lockBtn; float next;
+        UILabel label, legend; UIButton lockBtn; float next; RoundBubble roundBtn;
         readonly List<UIButton> feed = new List<UIButton>();
         readonly List<Vector3> feedPos = new List<Vector3>();
         readonly List<InstanceID> feedId = new List<InstanceID>();
@@ -2330,9 +2330,10 @@ namespace ZombieOutbreak
             foreach (var t in inst.tags) if (t != null) UnityEngine.Object.Destroy(t.gameObject);
             foreach (var t in inst.bubbles) if (t != null) UnityEngine.Object.Destroy(t.gameObject);
             if (inst.src != null) UnityEngine.Object.Destroy(inst.src.gameObject);
+            if (inst.roundBtn != null) UnityEngine.Object.Destroy(inst.roundBtn.gameObject);
             UnityEngine.Object.Destroy(inst.gameObject); inst = null;
         }
-        public static void Toggle() { if (inst != null) inst.isVisible = !inst.isVisible; }
+        public static void Toggle() { if (inst == null) return; if (Settings.I.PanelCollapsed && inst.roundBtn != null) inst.roundBtn.isVisible = !inst.roundBtn.isVisible; else inst.isVisible = !inst.isVisible; }
 
         public static void SpawnAtCamera()
         {
@@ -2390,6 +2391,7 @@ namespace ZombieOutbreak
             profBtn.height = 22;
             sizer = Sizer.Handle(this); resize = new Sizer(this, sizer, new Vector2(340, 320)); fixedParts.Add(sizer);
             size = new Vector2(Mathf.Max(340, Settings.I.PanelW), Mathf.Max(320, Settings.I.PanelH));
+            roundBtn = RoundBubble.Create("ZombieOutbreak", "尸", "丧尸爆发", () => { Settings.I.PanelCollapsed = false; Settings.Save(); ApplyCollapse(); });
             Layout();
             ApplyCollapse();
         }
@@ -2418,7 +2420,7 @@ namespace ZombieOutbreak
         }
         UIButton collapseBtn; readonly List<UIComponent> fixedParts = new List<UIComponent>();
         UILabel mini;
-        public static void ResetPos() { if (inst != null) { inst.relativePosition = new Vector3(80, 120); inst.ApplyCollapse(); } }
+        public static void ResetPos() { if (inst != null) { inst.relativePosition = new Vector3(80, 120); if (inst.roundBtn != null) inst.roundBtn.ResetPos(); inst.ApplyCollapse(); } }
         void ApplyCollapse()
         {
             bool col = Settings.I.PanelCollapsed;
@@ -2431,6 +2433,7 @@ namespace ZombieOutbreak
             if (mini == null) { mini = AddUIComponent<UILabel>(); mini.isInteractive = false; mini.textScale = 0.75f; mini.relativePosition = new Vector3(110, 13); fixedParts.Add(mini); }
             mini.isVisible = col;
             if (!col) foreach (var b in feed) b.isVisible = false;   // 播报按钮由 Update 按需显示
+            if (roundBtn != null) roundBtn.Apply(this, col);   // 折叠 = 只剩小圆圈
         }
 
         readonly uint[] profCit = new uint[16];
@@ -2522,7 +2525,7 @@ namespace ZombieOutbreak
             string phase = zom == 0 && inf == 0 ? "平安" : zom < 20 ? "零号病人" : zom < 200 ? "扩散中" : zom < 1000 ? "全城蔓延" : "城市崩溃";
             label.text = $"阶段：{phase}　红色警报：{(Z.RedAlert ? "开（服务员工全员到岗）" : "关")}\n丧尸 {zom}　潜伏/抓伤 {inf}\n被抓 {Z.Grabs}　咬死 {Z.Bitten}　当场尸变 {Z.GrabTurns}　救下 {Z.Rescued}\n抓伤 {Z.Wounded}　医院救活 {Z.Treated}　破门 {Z.Breaches}\n报警 {Z.Reports}　开枪 {Z.Shots}　击毙 {Z.Killed}　警员殉职 {Z.CopsKilled}　警员尸变 {Z.CopsTurned}\nCtrl+Shift+Z 隐藏面板";
             if (lockBtn != null) lockBtn.text = Z.RedAlert ? "解除警报" : "红色警报";
-            if (mini != null) mini.text = $"丧尸 {zom}　{phase}";
+            if (mini != null) mini.text = $"丧尸 {zom}　{phase}"; if (roundBtn != null && mini != null) roundBtn.SetSummary(mini.text);
             if (Settings.I.PanelCollapsed) return;
             if (profBtn != null) profBtn.text = showProf ? "事件播报" : "警员档案";
             if (feedTitle != null) feedTitle.text = showProf ? "警员档案（按击毙数）" : "事件播报（点一条跳过去）";
